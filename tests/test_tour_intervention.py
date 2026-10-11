@@ -1,5 +1,10 @@
 from ware_ops_algos.algorithms.algorithm_interfaces import Route, RouteNode, NodeType, RoutingOrigin
-from ware_ops_algos.algorithms.routing_and_batching.intervention import EnumerativeTourIntervention
+from ware_ops_algos.algorithms.routing_and_batching.intervention import (
+    EnumerativeTourIntervention, TourInterventionBinding,
+)
+from ware_ops_algos.algorithms.algorithm_cards import load_packaged_algo_cards
+from ware_ops_algos.domain_algo_mapper.domain_algo_mapper import DomainAlgorithmMapper
+from ware_ops_algos.domain_models.datacards import DataCard
 from ware_ops_algos.domain_models.operational import (
     Assignment, DecisionKey, ExecutionState, OperationalPlan, OperationalState,
     TourPlan, WorkObligation, WorkState, adopt_revision,
@@ -56,3 +61,22 @@ def test_depot_only_regime_keeps_started_tour():
         distances, (0, 0), 7, 8, allow_active_revision=False).solve(state)
     assert solution.objective == 13.5
     assert solution.revision.tours[7].route is state.plan.tours[7].route
+
+
+def test_binding_derives_observed_context_and_selects_joint_card():
+    state, distances = _case()
+    empty = {"type": "any", "features": {}}
+    base = DataCard("derived", "OBRP", "Distance",
+                    {"type": "conventional", "features": {"distance_matrix": True}},
+                    empty, empty, {"type": "human", "features": {}}, empty, empty)
+    binding = TourInterventionBinding(base)
+    context = binding.context(state)
+    assert context.data_card.operational["features"]["routing_origin"] == "mid_edge"
+    assert context.data_card.operational["features"]["has_unpicked_assigned_work"]
+    cards = load_packaged_algo_cards()
+    selected = DomainAlgorithmMapper({}).filter(
+        cards, context.data_card, required_capabilities=context.required_capabilities)
+    assert [card.algo_name for card in selected] == ["EnumerativeTourIntervention"]
+    solution = EnumerativeTourIntervention(distances, (0, 0), 7, 8).solve(
+        binding.prepare(state))
+    assert binding.validate(state, binding.propose(solution)).plan_version == 4

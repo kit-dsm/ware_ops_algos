@@ -5,6 +5,15 @@ These are executable small cases in `tests/test_tour_intervention.py` and
 They are derived validation instances, not reproductions of published numerical
 tables.
 
+The formal constraints are grounded in Lorenz et al., *Picking Operations in
+Warehouses with Dynamically Arriving Orders* (2024), Section 2 and Example 1,
+https://arxiv.org/html/2409.12619. In particular, picking the first item of
+an order commits its remaining items to the current tour. Ek et al.,
+*Modelling and Solving Online Optimisation Problems* (2019), Section 5,
+https://ojs.aaai.org/index.php/AAAI/article/download/5506/5362, distinguish
+preserving an existing value from forbidding a new value. The regression tests
+exercise both relations, including a split obligation of a partly picked order.
+
 ## Active-cart intervention
 
 The derived grid uses Manhattan shortest-path distances and depot `(0, 0)`.

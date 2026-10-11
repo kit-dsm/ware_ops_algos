@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from dataclasses import replace
 from itertools import combinations, permutations
 from math import inf
 
@@ -14,6 +15,7 @@ from ware_ops_algos.domain_models.operational import (
     Commitments, DecisionKey, OperationalState, PlanRevision,
     TourPlan, adopt_revision,
 )
+from ware_ops_algos.domain_models.datacards import DataCard, datacard_for_decision
 
 
 @dataclass
@@ -21,6 +23,41 @@ class InterventionSolution(AlgorithmSolution):
     revision: PlanRevision | None = None
     objective: float = inf
     candidate_objectives: list[tuple[tuple[str, ...], float]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class InterventionContext:
+    data_card: DataCard
+    required_capabilities: dict[str, object]
+
+
+class TourInterventionBinding:
+    """Interpret one operational intervention for the existing card mapper."""
+
+    problem_class = "tour_intervention"
+
+    def __init__(self, base_card: DataCard, commitments: Commitments = Commitments()):
+        self.base_card = base_card
+        self.commitments = commitments
+
+    def context(self, state: OperationalState) -> InterventionContext:
+        data_card = replace(datacard_for_decision(self.base_card, state, self.commitments),
+                            problem_class=self.problem_class)
+        return InterventionContext(data_card, {
+            "routing_origin": data_card.operational["features"]["routing_origin"],
+            "intervention_scope": "joint",
+        })
+
+    def prepare(self, state: OperationalState) -> OperationalState:
+        return state
+
+    def propose(self, solution: InterventionSolution) -> PlanRevision:
+        if solution.revision is None:
+            raise ValueError("Intervention solution has no plan revision")
+        return solution.revision
+
+    def validate(self, state: OperationalState, revision: PlanRevision) -> OperationalState:
+        return adopt_revision(state, revision, self.commitments)
 
 
 class EnumerativeTourIntervention(Algorithm[OperationalState, InterventionSolution]):

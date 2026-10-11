@@ -7,6 +7,11 @@ requirements:
     features: [distance_matrix]
   resources:
     type: [human]
+  operational:
+    type: [dynamic]
+    features: [has_active_tours, routing_origin]
+    constraints:
+      has_active_tours: {equals: true}
 capabilities:
   routing_origin: [node, mid_edge]
   intervention_scope: [joint]

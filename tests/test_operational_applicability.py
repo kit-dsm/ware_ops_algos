@@ -56,10 +56,17 @@ def test_lorenz_joint_scope_excludes_restricted_admission():
     context = _context("tour_intervention", "mid_edge")
     context.layout = {"type": "conventional", "features": {"distance_matrix": True}}
     context.resources = {"type": "human", "features": {}}
+    context.operational["features"]["has_active_tours"] = True
     mapper = DomainAlgorithmMapper({})
     required = {"routing_origin": "mid_edge", "intervention_scope": "joint"}
     assert mapper.filter([cards["EnumerativeTourIntervention"]], context,
                          required_capabilities=required) == [cards["EnumerativeTourIntervention"]]
+    static = _context("tour_intervention", "depot")
+    static.layout = context.layout
+    static.resources = context.resources
+    static.operational = {"type": "static", "features": {"has_active_tours": False,
+                                                          "routing_origin": "depot"}}
+    assert mapper.filter([cards["EnumerativeTourIntervention"]], static) == []
     assert "problem type" in mapper.rejection_reasons(
         cards["RemainingRouteAdmission"], context, required)[0]
 

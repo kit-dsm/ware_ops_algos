@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional, Any
 import yaml
@@ -111,6 +112,32 @@ def datacard_from_instance(domain: BaseWarehouseDomain,
         sources=sources,
         information=_section(domain.information) if domain.information else {"type": None, "features": {}},
     )
+
+
+def datacard_for_decision(base: DataCard, state, commitments=None) -> DataCard:
+    """Add only facts visible at this decision time to a static card."""
+    from .operational import Assignment, DecisionKey
+
+    origins = state.execution.active_origins.values()
+    origin_type = ("mid_edge" if any(origin.edge_destination is not None for origin in origins)
+                   else "node" if state.execution.active_origins else "depot")
+    has_assigned_unpicked = any(
+        obligation.outstanding_quantity and
+        state.plan.decisions.get(DecisionKey("order_tour", work_id), Assignment.UNASSIGNED)
+        is not Assignment.UNASSIGNED
+        for work_id, obligation in state.work.obligations.items()
+    )
+    frozen = bool(commitments and any(key.kind in {"job_start", "job_picker"}
+                                      for key in commitments.fixed))
+    return replace(base, operational={
+        "type": "dynamic" if state.execution.active_origins or state.time else "static",
+        "features": {
+            "has_active_tours": bool(state.execution.active_origins),
+            "has_unpicked_assigned_work": has_assigned_unpicked,
+            "routing_origin": origin_type,
+            "has_frozen_schedule": frozen,
+        },
+    })
 
 def validate_against_card(domain: BaseWarehouseDomain, card: DataCard) -> tuple[bool, list[str]]:
     errors: list[str] = []
