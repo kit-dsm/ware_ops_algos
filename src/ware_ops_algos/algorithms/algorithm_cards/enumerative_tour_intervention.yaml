@@ -1,0 +1,17 @@
+algo_name: EnumerativeTourIntervention
+problem_type: tour_intervention
+description: Exact assignment and shortest remaining-route enumeration for one active cart and one future cart.
+requirements:
+  layout:
+    type: [conventional]
+    features: [distance_matrix]
+  resources:
+    type: [human]
+capabilities:
+  routing_origin: [node, mid_edge]
+  intervention_scope: [joint]
+  commitment_handling: [native]
+objective: Distance
+implementation:
+  class_name: EnumerativeTourIntervention
+  type: exact_enumeration

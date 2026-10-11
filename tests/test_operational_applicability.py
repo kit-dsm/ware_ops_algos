@@ -1,4 +1,4 @@
-from ware_ops_algos.algorithms.algorithm_cards import AlgorithmCard
+from ware_ops_algos.algorithms.algorithm_cards import AlgorithmCard, load_packaged_algo_cards
 from ware_ops_algos.domain_algo_mapper.domain_algo_mapper import DomainAlgorithmMapper
 from ware_ops_algos.domain_models.datacards import DataCard
 
@@ -42,3 +42,34 @@ def test_old_call_remains_valid():
     context = _context("routing", "depot")
     card = _card()
     assert mapper.filter([card], context) == [card]
+
+
+def test_configured_batching_inherits_its_routing_component_limit():
+    cards = {card.algo_name: card for card in load_packaged_algo_cards()}
+    assert cards["ClarkAndWrightSShape"].capabilities["routing_origin"] == ["depot"]
+    assert cards["ReroutableSShape"].capabilities["routing_origin"] == [
+        "depot", "node", "mid_edge"]
+
+
+def test_lorenz_joint_scope_excludes_restricted_admission():
+    cards = {card.algo_name: card for card in load_packaged_algo_cards()}
+    context = _context("tour_intervention", "mid_edge")
+    context.layout = {"type": "conventional", "features": {"distance_matrix": True}}
+    context.resources = {"type": "human", "features": {}}
+    mapper = DomainAlgorithmMapper({})
+    required = {"routing_origin": "mid_edge", "intervention_scope": "joint"}
+    assert mapper.filter([cards["EnumerativeTourIntervention"]], context,
+                         required_capabilities=required) == [cards["EnumerativeTourIntervention"]]
+    assert "problem type" in mapper.rejection_reasons(
+        cards["RemainingRouteAdmission"], context, required)[0]
+
+
+def test_actual_frozen_scheduler_card_is_selected():
+    cards = {card.algo_name: card for card in load_packaged_algo_cards()}
+    context = _context("scheduling", "depot")
+    context.resources = {"type": "human", "features": {}}
+    mapper = DomainAlgorithmMapper({})
+    selected = mapper.filter([cards["SPTScheduler"],
+                              cards["ConstrainedEnumerativeScheduling"]],
+                             context, required_capabilities={"frozen_schedule": True})
+    assert selected == [cards["ConstrainedEnumerativeScheduling"]]

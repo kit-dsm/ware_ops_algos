@@ -11,6 +11,9 @@ requirements:
       n_boxes: {greater_than: 0}
       box_can_mix_orders: {equals: false}
 objective: null
+capabilities:
+  routing_origin: [node, mid_edge]
+  intervention_scope: [restricted_admission]
 implementation:
   class_name: RemainingRouteAdmission
   component_name: RemainingRouteAdmissionNode
