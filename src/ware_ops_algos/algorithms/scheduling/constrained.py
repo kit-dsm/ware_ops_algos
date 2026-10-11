@@ -8,7 +8,7 @@ from ware_ops_algos.algorithms.algorithm_interfaces import (
     Algorithm, Job, ScheduledJob, SchedulingSolution,
 )
 from ware_ops_algos.domain_models import Resources
-from ware_ops_algos.domain_models.operational import Commitments, DecisionKey
+from ware_ops_algos.operational.model import Commitments, DecisionKey
 
 
 def _slot(release: float, duration: float, busy: list[tuple[float, float]]) -> float:

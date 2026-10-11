@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 
 from ware_ops_algos.algorithms.algorithm_interfaces import RoutingOrigin
 
-from .operational import (
+from .model import (
     OperationalState,
     TourPlan,
     WorkState,

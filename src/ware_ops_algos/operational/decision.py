@@ -13,7 +13,7 @@ from typing import Protocol
 
 from ware_ops_algos.algorithms.algorithm_interfaces import AlgorithmSolution
 
-from .operational import OperationalState, PlanRevision
+from .model import OperationalState, PlanRevision
 
 
 class LatencyMode(str, Enum):

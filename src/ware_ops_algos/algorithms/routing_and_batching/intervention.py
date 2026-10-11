@@ -11,7 +11,7 @@ from ware_ops_algos.algorithms.algorithm_interfaces import (
     Algorithm, AlgorithmSolution, NodeType, PickPosition, Route, RouteNode,
     RoutingOrigin,
 )
-from ware_ops_algos.domain_models.operational import (
+from ware_ops_algos.operational.model import (
     Commitments, DecisionKey, OperationalState, PlanRevision,
     TourPlan, adopt_revision,
 )
