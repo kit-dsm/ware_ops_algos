@@ -1,0 +1,13 @@
+algo_name: ConstrainedEnumerativeScheduling
+problem_type: scheduling
+description: Exact small-instance total-tardiness scheduling over fixed picker calendars.
+requirements:
+  resources:
+    type: [human]
+capabilities:
+  frozen_schedule: true
+  commitment_handling: [native]
+objective: TotalTardiness
+implementation:
+  class_name: ConstrainedEnumerativeScheduling
+  type: exact_enumeration

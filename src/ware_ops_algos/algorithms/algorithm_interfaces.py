@@ -160,7 +160,7 @@ class ScheduledJob:
     Performance metrics are properties.
     """
     job: Job
-    picker_id: str
+    picker_id: int | str
     start_time: float
     end_time: float
 

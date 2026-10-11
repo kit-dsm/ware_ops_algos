@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Mapping
 
-from ware_ops_algos.algorithms.algorithm_interfaces import Route, RoutingOrigin
+from ware_ops_algos.algorithms.algorithm_interfaces import Route, RoutingOrigin, ScheduledJob
 
 
 class Assignment(Enum):
@@ -92,6 +92,7 @@ class Commitments:
     fixed: Mapping[DecisionKey, object] = field(default_factory=dict)
     committed_values: frozenset[tuple[str, object]] = frozenset()
     forbidden_new_values: frozenset[tuple[str, object]] = frozenset()
+    forbidden_new_before: Mapping[str, float] = field(default_factory=dict)
 
     def validate(self, old: Mapping[DecisionKey, object],
                  new: Mapping[DecisionKey, object]) -> None:
@@ -109,6 +110,10 @@ class Commitments:
             for kind, value in self.forbidden_new_values:
                 if key.kind == kind and before != value and after == value:
                     raise ValueError(f"Forbidden new value {value!r} assigned to {key}")
+            cutoff = self.forbidden_new_before.get(key.kind)
+            if (cutoff is not None and before != after and after is not _MISSING
+                    and after is not Assignment.UNASSIGNED and after < cutoff):
+                raise ValueError(f"New value {after!r} for {key} is before {cutoff}")
 
 
 @dataclass(frozen=True)
@@ -118,6 +123,26 @@ class PlanRevision:
     tours: Mapping[int, TourPlan | None] = field(default_factory=dict)
     release_jobs: frozenset[int] = frozenset()
     reconsider_at: float | None = None
+
+
+def freeze_schedule(previous: list[ScheduledJob], now: float, *,
+                    lock_start_within: float,
+                    forbid_new_start_within: float,
+                    lock_picker_within: float) -> Commitments:
+    """Compile a rolling horizon policy against the actual adopted schedule."""
+
+    if min(lock_start_within, forbid_new_start_within, lock_picker_within) < 0:
+        raise ValueError("Freeze horizons must be nonnegative")
+    fixed = {}
+    for entry in previous:
+        job_id = entry.job.job_id
+        if entry.start_time <= now + lock_start_within:
+            fixed[DecisionKey("job_start", job_id)] = entry.start_time
+            fixed[DecisionKey("job_picker", job_id)] = entry.picker_id
+        elif entry.start_time <= now + lock_picker_within:
+            fixed[DecisionKey("job_picker", job_id)] = entry.picker_id
+    return Commitments(fixed=fixed,
+                       forbidden_new_before={"job_start": now + forbid_new_start_within})
 
 
 def adopt_revision(state: OperationalState, revision: PlanRevision,
