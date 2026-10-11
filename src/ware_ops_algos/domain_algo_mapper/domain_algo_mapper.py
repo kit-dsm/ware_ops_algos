@@ -90,7 +90,7 @@ class DomainAlgorithmMapper:
         self.evaluator = ConstraintEvaluator()
 
     def filter(self, algorithms: List['AlgorithmCard'], instance: BaseWarehouseDomain | DataCard,
-               verbose: bool = False) -> List['AlgorithmCard']:
+               verbose: bool = False, *, required_capabilities: Dict[str, Any] | None = None) -> List['AlgorithmCard']:
         """
         Filter algorithms to find those feasible for the given instance.
 
@@ -102,14 +102,49 @@ class DomainAlgorithmMapper:
         Returns:
             List of algorithms that are feasible for this instance
         """
-        problem_compatible = self._filter_by_problem(algorithms, instance.problem_class, verbose)
-
-        feasible_algorithms = self._filter_by_requirements(problem_compatible, instance, verbose)
+        feasible_algorithms = []
+        for algorithm in algorithms:
+            reasons = self.rejection_reasons(algorithm, instance, required_capabilities)
+            if verbose:
+                print(f"{algorithm.algo_name}: {'; '.join(reasons) if reasons else 'applicable'}")
+            if not reasons:
+                feasible_algorithms.append(algorithm)
 
         if verbose:
             print(f"\nFinal result: {len(feasible_algorithms)}/{len(algorithms)} algorithms are feasible")
 
         return feasible_algorithms
+
+    def rejection_reasons(self, algorithm: 'AlgorithmCard',
+                          instance: BaseWarehouseDomain | DataCard,
+                          required_capabilities: Dict[str, Any] | None = None) -> List[str]:
+        """Explain why a card cannot solve this prepared problem.
+
+        Missing capability declarations never imply support. A requirement with a
+        sequence value means the solver must support every listed value; a scalar
+        value must be present in the solver's declaration (or match its scalar).
+        """
+        reasons = []
+        valid_types = {instance.problem_class} | set(
+            self.subproblems.get(instance.problem_class, {}).get("variables", []))
+        if algorithm.problem_type not in valid_types:
+            reasons.append(f"problem type {algorithm.problem_type!r} is not in {sorted(valid_types)}")
+        if not self._is_feasible(algorithm, instance):
+            reasons.append("domain or input requirements are not satisfied")
+        for name, required in (required_capabilities or {}).items():
+            supported = algorithm.capabilities.get(name)
+            if supported is None:
+                reasons.append(f"capability {name!r} is undeclared")
+            elif isinstance(required, (list, tuple, set)):
+                values = supported if isinstance(supported, (list, tuple, set)) else [supported]
+                if not set(required).issubset(values):
+                    reasons.append(f"capability {name!r} requires {required!r}, supports {supported!r}")
+            elif isinstance(supported, (list, tuple, set)):
+                if required not in supported:
+                    reasons.append(f"capability {name!r} requires {required!r}, supports {supported!r}")
+            elif supported != required:
+                reasons.append(f"capability {name!r} requires {required!r}, supports {supported!r}")
+        return reasons
 
     def _filter_by_problem(self, algorithms: List['AlgorithmCard'], problem_type: str,
                            verbose: bool = False) -> List['AlgorithmCard']:

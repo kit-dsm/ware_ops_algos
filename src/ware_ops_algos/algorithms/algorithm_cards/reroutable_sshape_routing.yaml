@@ -25,6 +25,8 @@ requirements:
     type:
       - any
 objective: Distance
+capabilities:
+  routing_origin: [depot, node, mid_edge]
 implementation:
   class_name: ReroutableSShapeRouting
   component_name: ReroutableSShape

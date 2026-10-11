@@ -210,6 +210,7 @@ def resolve_configuration(
     configuration maps option name -> card algo_name (component options) or option value (value options).
     """
     requirements = base.requirements or {}
+    capabilities = dict(base.capabilities)
     selected_values: Dict[str, str] = {}
 
     unknown = set(configuration) - set(base.configuration)
@@ -248,6 +249,14 @@ def resolve_configuration(
                 raise RequirementConflict(
                     f"{name}: objective mismatch: base={base.objective}, {comp.algo_name}={comp.objective}")
             requirements = merge_requirements(requirements, comp.requirements)
+            for capability, support in comp.capabilities.items():
+                previous = capabilities.get(capability)
+                if previous is None:
+                    capabilities[capability] = support
+                elif isinstance(previous, list) and isinstance(support, list):
+                    capabilities[capability] = [value for value in previous if value in support]
+                elif previous != support:
+                    capabilities.pop(capability)
             selected_values[option] = comp.implementation["class_name"]
 
         else:
@@ -273,7 +282,7 @@ def resolve_configuration(
         objective=base.objective,
         implementation=implementation,
         description=description,
-        capabilities=dict(base.capabilities),
+        capabilities=capabilities,
     )
 
 

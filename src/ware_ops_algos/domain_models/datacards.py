@@ -36,6 +36,7 @@ class DataCard:
     warehouse_info: dict[str, Any]
     sources: Optional[dict[str, Any]] = None
     information: dict[str, Any] = field(default_factory=lambda: {"type": None, "features": {}})
+    operational: dict[str, Any] | None = None
 
 
 def _section(obj: BaseDomainObject) -> dict[str, Any]:
@@ -63,7 +64,7 @@ def load_and_flatten_data_card(card_path: str | Path) -> DataCard:
     def section(domain: dict) -> dict:
         return {
             "type": domain.get("type"),
-            "features": flatten_domain(domain),
+            "features": {**domain.get("features", {}), **flatten_domain(domain)},
         }
 
     return DataCard(
@@ -77,6 +78,7 @@ def load_and_flatten_data_card(card_path: str | Path) -> DataCard:
         storage=section(raw.get("storage", {})),
         warehouse_info=section(raw.get("warehouse_info", {})),
         information=information_card_section(raw.get("information")),
+        operational=section(raw["operational"]) if raw.get("operational") else None,
     )
 
 def datacard_from_instance(domain: BaseWarehouseDomain,
