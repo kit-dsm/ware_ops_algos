@@ -147,6 +147,11 @@ class EnumerativeTourIntervention(Algorithm[OperationalState, InterventionSoluti
         capacity = state.execution.cart_order_capacities.get(active)
         if capacity is None:
             raise ValueError("Active cart order capacity is required")
+        physical_orders = {
+            state.work.obligations[work_id].order_id
+            for (tour_id, _), work_id in state.execution.occupied_bins.items()
+            if tour_id == active
+        }
         previous_active = set(state.plan.tours[active].remaining_work_ids)
         if not fixed_active <= previous_active:
             raise ValueError("Picked work is absent from the adopted active tour")
@@ -163,7 +168,8 @@ class EnumerativeTourIntervention(Algorithm[OperationalState, InterventionSoluti
             active_ids = tuple(sorted(fixed_active | set(extra)))
             if not self.allow_active_revision and set(active_ids) != previous_active:
                 continue
-            if len({state.work.obligations[i].order_id for i in active_ids}) > capacity:
+            if len(physical_orders | {
+                    state.work.obligations[i].order_id for i in active_ids}) > capacity:
                 continue
             future_ids = tuple(sorted(set(outstanding) - set(active_ids)))
             future_capacity = state.execution.cart_order_capacities.get(future)

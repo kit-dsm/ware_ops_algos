@@ -11,6 +11,8 @@ from enum import Enum
 from typing import Mapping
 
 from ware_ops_algos.algorithms.algorithm_interfaces import Route, RoutingOrigin, ScheduledJob
+from .base_domain import BaseWarehouseDomain
+from .planner_information import PlannerInformation
 
 
 class Assignment(Enum):
@@ -83,8 +85,8 @@ class OperationalState:
     work: WorkState
     execution: ExecutionState
     plan: OperationalPlan
-    domain: object | None = None
-    information: object | None = None
+    domain: BaseWarehouseDomain | None = None
+    information: PlannerInformation | None = None
 
 
 @dataclass(frozen=True)
@@ -187,7 +189,12 @@ def adopt_revision(state: OperationalState, revision: PlanRevision,
             assigned[work_id] = tour_id
             orders.add(obligation.order_id)
         capacity = state.execution.cart_order_capacities.get(tour_id)
-        if capacity is not None and len(orders) > capacity:
+        physically_occupied_orders = {
+            work[work_id].order_id
+            for (occupied_tour, _), work_id in state.execution.occupied_bins.items()
+            if occupied_tour == tour_id
+        }
+        if capacity is not None and len(orders | physically_occupied_orders) > capacity:
             raise ValueError(f"Tour {tour_id} exceeds cart order capacity")
         origin = state.execution.active_origins.get(tour_id)
         if origin is not None and tour.route.routing_origin != origin:
@@ -207,6 +214,8 @@ def adopt_revision(state: OperationalState, revision: PlanRevision,
         new_tour = decisions.get(key, Assignment.UNASSIGNED)
         if obligation.order_id in picked_orders and new_tour != old_tour:
             raise ValueError(f"Partly picked order {obligation.order_id} cannot change tour")
+        if obligation.outstanding_quantity == 0:
+            continue
         if new_tour is not Assignment.UNASSIGNED and new_tour != assigned.get(work_id):
             raise ValueError(f"Tour decision and route work disagree for {work_id}")
         if new_tour is Assignment.UNASSIGNED and work_id in assigned:
