@@ -99,9 +99,11 @@ class EnumerativeTourIntervention(Algorithm[OperationalState, InterventionSoluti
         outstanding = tuple(sorted(work_id for work_id, obligation in
                                    state.work.obligations.items()
                                    if obligation.outstanding_quantity))
+        picked_orders = {obligation.order_id for obligation in
+                         state.work.obligations.values() if obligation.picked_quantity}
         fixed_active = {
             work_id for work_id in outstanding
-            if state.work.obligations[work_id].picked_quantity
+            if state.work.obligations[work_id].order_id in picked_orders
             or work_id in state.execution.occupied_bins.values()
         }
         movable = sorted(set(outstanding) - fixed_active)

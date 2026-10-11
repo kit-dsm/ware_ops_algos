@@ -199,12 +199,14 @@ def adopt_revision(state: OperationalState, revision: PlanRevision,
             if node is not None and (nodes is None or node not in nodes):
                 raise ValueError(f"Route for tour {tour_id} misses {work_id}")
 
+    picked_orders = {obligation.order_id for obligation in work.values()
+                     if obligation.picked_quantity}
     for work_id, obligation in work.items():
         key = DecisionKey("order_tour", work_id)
         old_tour = old.get(key, Assignment.UNASSIGNED)
         new_tour = decisions.get(key, Assignment.UNASSIGNED)
-        if obligation.picked_quantity and new_tour != old_tour:
-            raise ValueError(f"Picked work {work_id} cannot change tour")
+        if obligation.order_id in picked_orders and new_tour != old_tour:
+            raise ValueError(f"Partly picked order {obligation.order_id} cannot change tour")
         if new_tour is not Assignment.UNASSIGNED and new_tour != assigned.get(work_id):
             raise ValueError(f"Tour decision and route work disagree for {work_id}")
         if new_tour is Assignment.UNASSIGNED and work_id in assigned:
