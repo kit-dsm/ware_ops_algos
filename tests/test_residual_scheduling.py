@@ -5,11 +5,13 @@ from dataclasses import replace
 import pytest
 
 from ware_ops_algos.algorithms.algorithm_cards import load_packaged_algo_cards
-from ware_ops_algos.algorithms.algorithm_interfaces import Job, ScheduledJob
+from ware_ops_algos.algorithms.algorithm_interfaces import (
+    BatchObject, Job, Route, ScheduledJob, WarehouseOrder,
+)
 from ware_ops_algos.algorithms.scheduling.constrained import (
     ConstrainedEnumerativeScheduling,
 )
-from ware_ops_algos.algorithms.scheduling.scheduling import SPTScheduling
+from ware_ops_algos.algorithms.scheduling.scheduling import SPTScheduling, build_jobs
 from ware_ops_algos.bindings.scheduling import NativeScheduleBinding, ResidualSPTBinding
 from ware_ops_algos.domain_algo_mapper.domain_algo_mapper import DomainAlgorithmMapper
 from ware_ops_algos.domain_models.datacards import DataCard
@@ -129,3 +131,22 @@ def test_solution_must_cover_exact_residual_job_set():
     incomplete = SPTScheduling(resources).solve(list(prepared.method_input[:1]))
     with pytest.raises(ValueError, match="each revisable job once"):
         binding.propose(prepared, incomplete)
+
+
+def test_build_jobs_keeps_batch_identity_when_routes_are_reordered():
+    resources = Resources(ResourceType.HUMAN, [
+        Resource(id=1, speed=1, time_per_pick=1, tour_setup_time=0),
+    ])
+    routes = [Route(distance=distance, batch=BatchObject(batch_id, [
+        WarehouseOrder(order_id=batch_id, due_date=30, order_date=0),
+    ]), item_sequence=[(1, 1)])
+              for batch_id, distance in [(42, 5), (17, 7)]]
+    first = build_jobs(routes, resources)
+    reordered = build_jobs(list(reversed(routes)), resources)
+    assert {job.job_id: job.route for job in first} == {
+        job.job_id: job.route for job in reordered}
+    assert [job.job_id for job in first] == [42, 17]
+    with pytest.raises(ValueError, match="unique batch IDs"):
+        build_jobs([routes[0], routes[0]], resources)
+    with pytest.raises(ValueError, match="stable ID"):
+        build_jobs([Route(distance=1, item_sequence=[])], resources)

@@ -25,17 +25,28 @@ def build_jobs(
     resources: Resources,
     release_time: float | None = None,
 ) -> list[Job]:
+    """Build schedule jobs using persistent batch identities.
+
+    Operational batching allocates new batch IDs only for new batches, so
+    reordering routes does not renumber previously planned jobs.
+    """
     ref_picker = resources.resources[0]
+    batch_ids = [route.batch.batch_id if route.batch is not None else None
+                 for route in routes]
+    if any(batch_id is None for batch_id in batch_ids):
+        raise ValueError("Every scheduled route needs a batch with a stable ID")
+    if len(batch_ids) != len(set(batch_ids)):
+        raise ValueError("Scheduled routes must have unique batch IDs")
     return [
         Job(
-            job_id=i,
+            job_id=batch_id,
             route=route,
             processing_time=_processing_time(route, ref_picker),
             release_time=route.arrival_time if release_time is None else release_time,
             due_date=route.earliest_due_date,
             n_picks=len(route.item_sequence)
         )
-        for i, route in enumerate(routes)
+        for batch_id, route in zip(batch_ids, routes)
     ]
 
 
