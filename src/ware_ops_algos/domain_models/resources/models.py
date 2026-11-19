@@ -1,3 +1,4 @@
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
@@ -102,6 +103,28 @@ class LinePickTime:
         return self.base_s + self.per_unit_s * amount
 
 
+@dataclass(frozen=True)
+class ClassPickTime:
+    """Expected time to pick one order line by class of amount (packages).
+
+    A line of ``amount`` falls in the first class whose upper bound in
+    ``bounds`` is at least ``amount``, or in the last class above all bounds;
+    ``means_s`` holds one expected time per class (``len(bounds) + 1``).
+    """
+
+    bounds: tuple[float, ...]
+    means_s: tuple[float, ...]
+
+    def __post_init__(self):
+        if len(self.means_s) != len(self.bounds) + 1:
+            raise ValueError("ClassPickTime needs one mean per class, len(bounds) + 1")
+        if list(self.bounds) != sorted(self.bounds):
+            raise ValueError("ClassPickTime bounds must be ascending")
+
+    def __call__(self, amount: float) -> float:
+        return self.means_s[bisect_left(self.bounds, amount)]
+
+
 @dataclass
 class Resource:
     id: int
@@ -112,7 +135,7 @@ class Resource:
     tpe: ResourceType = ResourceType.HUMAN
     tour_setup_time: float = None
     # Replaces the constant time_per_pick where given; see pick_time.
-    pick_time_model: Optional[LinePickTime] = None
+    pick_time_model: Optional[LinePickTime | ClassPickTime] = None
     # Dynamic Information
     available: Optional[bool] = None # "stronger" compared to occupied -> E.g a picker is not available for a shift
     occupied: Optional[bool] = None

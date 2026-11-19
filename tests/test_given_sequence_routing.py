@@ -165,3 +165,20 @@ def test_a_line_pick_time_model_enters_the_planned_processing_time():
     # walk 8 / 2 = 4; constant 2 x 19; model (10 + 3) + (10 + 12)
     assert _processing_time(route, constant) == 42.0
     assert _processing_time(route, model) == 39.0
+
+
+def test_a_class_pick_time_model_plans_with_the_mean_of_the_class():
+    import pytest
+    from ware_ops_algos.algorithms import BatchObject, PickPosition, Route, WarehouseOrder
+    from ware_ops_algos.algorithms.scheduling.scheduling import _processing_time
+    from ware_ops_algos.domain_models import ClassPickTime, Resource, pick_time
+    model = Resource(id=0, speed=2.0, time_per_pick=19.0,
+                     pick_time_model=ClassPickTime(bounds=(6, 12, 24), means_s=(16.0, 18.0, 22.0, 43.0)))
+    assert [pick_time(model, q) for q in (1, 6, 7, 12, 13, 24, 25)] == [16.0, 16.0, 18.0, 18.0,
+                                                                       22.0, 22.0, 43.0]
+    positions = (PickPosition(1, 10, 6, (1, 0), 1), PickPosition(1, 11, 30, (2, 0), 1))
+    route = Route(route=[], item_sequence=[(1, 0), (2, 0)], distance=8.0)
+    route.batch = BatchObject(batch_id=0, orders=[WarehouseOrder(order_id=1, pick_positions=positions)])
+    assert _processing_time(route, model) == 4.0 + 16.0 + 43.0
+    with pytest.raises(ValueError):
+        ClassPickTime(bounds=(6, 12), means_s=(1.0, 2.0))
