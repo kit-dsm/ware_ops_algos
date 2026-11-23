@@ -1306,8 +1306,9 @@ class ExactTSPRoutingTime(ExactTSPRouting):
         super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix,
                          picker=picker, gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m,
                          set_time_limit=set_time_limit, **kwargs)
-
-
+        if self.picker[0].time_per_pick is None:
+            raise ValueError("ExactTSPRoutingTime needs a constant time_per_pick per unit; "
+                             "a pick_time_model is not supported")
         self.travel_time_matrix = self.distance_matrix / self.picker[0].speed
 
     def _set_exact_routing_parameters(self):

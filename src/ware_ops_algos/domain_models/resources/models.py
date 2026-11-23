@@ -191,3 +191,15 @@ def pick_time(resource: Resource, amount: float) -> float:
     if resource.pick_time_model is not None:
         return resource.pick_time_model(amount)
     return resource.time_per_pick
+
+
+def order_pick_time(resource: Resource, positions) -> float:
+    """The time ``resource`` takes to pick the lines ``positions`` of one order.
+
+    With a ``pick_time_model``, the sum of ``pick_time`` over the lines, as a
+    scheduler computes a tour; without one, ``time_per_pick`` per resolved
+    pick (``in_store``), Henn's single-order service time.
+    """
+    if resource.pick_time_model is not None:
+        return sum(pick_time(resource, pick.amount) for pick in positions)
+    return sum(pick.in_store for pick in positions) * resource.time_per_pick

@@ -9,7 +9,7 @@ from ware_ops_algos.algorithms.algorithm_interfaces import (
     Job,
     ScheduledJob,
 )
-from ware_ops_algos.domain_models import Resource, Resources, pick_time
+from ware_ops_algos.domain_models import Resource, Resources, order_pick_time, pick_time
 
 
 def _processing_time(route: Route, picker: Resource) -> float:
@@ -21,6 +21,9 @@ def _processing_time(route: Route, picker: Resource) -> float:
     if picker.pick_time_model is not None and getattr(route, "batch", None) is not None:
         return walk + sum(pick_time(picker, position.amount)
                           for position in route.batch.pick_positions)
+    if picker.time_per_pick is None:
+        raise ValueError(f"Resource {picker.id} has only a 'pick_time_model', which needs "
+                         "the route's batch (the amounts of its lines)")
     return walk + picker.time_per_pick * len(route.item_sequence)
 
 def build_jobs(
@@ -189,8 +192,7 @@ class SAVScheduling(Scheduler):
                 route = self.router.solve(order.pick_positions).route
                 services[order.order_id] = (
                     picker.tour_setup_time + route.distance / picker.speed
-                    + sum(pick.in_store for pick in order.pick_positions)
-                    * picker.time_per_pick)
+                    + order_pick_time(picker, order.pick_positions))
 
         def priority(job: Job):
             saved = (sum(services[order.order_id]
