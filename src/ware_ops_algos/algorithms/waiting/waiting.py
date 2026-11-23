@@ -7,9 +7,7 @@ from dataclasses import replace
 
 from ware_ops_algos.algorithms.algorithm_interfaces import Algorithm, WaitingInput, WaitingSolution
 from ware_ops_algos.algorithms.routing.routing import Routing
-from ware_ops_algos.domain_models import (
-    ExponentialSingleLineUniformLocationOrderStream, order_pick_time,
-)
+from ware_ops_algos.domain_models import ExponentialSingleLineUniformLocationOrderStream
 
 from .analytic_progress.optimal_waiting import solve_optimal_wait
 
@@ -62,7 +60,8 @@ class HennWaiting(Waiting):
             route = self.router.solve(order.pick_positions).route
             services[order.order_id] = (
                 picker.tour_setup_time + route.distance / picker.speed
-                + order_pick_time(picker, order.pick_positions)
+                + sum(pick.in_store for pick in order.pick_positions)
+                * picker.time_per_pick
             )
         return services
 

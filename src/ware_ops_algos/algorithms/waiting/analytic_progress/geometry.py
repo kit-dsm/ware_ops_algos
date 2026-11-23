@@ -10,8 +10,6 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from ware_ops_algos.domain_models import pick_time
-
 if TYPE_CHECKING:
     from ...algorithm_interfaces import WaitingInput
 
@@ -46,9 +44,7 @@ def v(data: WaitingInput) -> float:
 
 
 def t_p(data: WaitingInput) -> float:
-    # The card admits one-unit lines only, so t_p is the expected time of a
-    # line of amount 1: time_per_pick, or the picker's pick_time_model.
-    return float(pick_time(data.picker, 1))
+    return float(data.picker.time_per_pick)
 
 
 def P(data: WaitingInput) -> list[tuple[int, int]]:
