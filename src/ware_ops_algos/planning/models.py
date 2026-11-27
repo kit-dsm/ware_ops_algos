@@ -9,7 +9,7 @@ from .lifecycle import Accepts, TourStates
 
 if TYPE_CHECKING:
     from ware_ops_algos.algorithms.algorithm_interfaces import (
-        BatchObject, Route, RouteNode, RoutingOrigin, WarehouseOrder,
+        BatchObject, PickPosition, Route, RouteNode, RoutingOrigin, WarehouseOrder,
     )
     from ware_ops_algos.domain_models.resources.models import PickCart, Resource
 
@@ -24,7 +24,10 @@ class TourProgress:
     positions still to visit; ``routing_origin`` where a new route must start;
     ``occupied_bins`` the cart boxes in use; ``picking_until`` the end of a pick
     in progress; ``holding`` that the tour has reached the end of its route
-    away from the depot and waits there.
+    away from the depot and waits there. ``remaining_picks`` are the positions
+    not yet picked, including one in progress; ``remaining_distance`` is the
+    walk still ahead along the route, from where the picker is (inside an edge,
+    the rest of that edge) to the route's end.
     """
 
     active_order_ids: frozenset[int]
@@ -35,6 +38,8 @@ class TourProgress:
     occupied_bins: int
     picking_until: float | None = None
     holding: bool = False
+    remaining_picks: tuple[PickPosition, ...] = ()
+    remaining_distance: float | None = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,28 @@ class TourView:
     progress: TourProgress | None = None
     earliest_start: float | None = None
     picker: Resource | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class ResourceFacts:
+    """What the state knows about one visible resource, without any forecast.
+
+    ``current_tour`` is the tour it is setting up (pending) or picking
+    (started), whether or not the decision's state information exposes that
+    tour among ``PlanView.tours``. ``present`` is False while it is away;
+    ``return_at`` is then its known return (the end of a break), or None.
+    ``requested_breaks`` are the absences it asked for and takes after its
+    current tour, in order: a duration in seconds, or None for leaving until the
+    next shift. When it can begin its next tour follows from these facts and its
+    planning model (``ware_ops_algos.planning.availability``); the simulator
+    gives that time to a decision as ``PlanView.available_from``.
+    """
+
+    resource_id: int
+    current_tour: TourView | None = None
+    present: bool = True
+    return_at: float | None = None
+    requested_breaks: tuple[float | None, ...] = ()
 
 
 @dataclass(frozen=True)
