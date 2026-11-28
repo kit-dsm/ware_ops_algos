@@ -25,9 +25,9 @@ class TourProgress:
     ``occupied_bins`` the cart boxes in use; ``picking_until`` the end of a pick
     in progress; ``holding`` that the tour has reached the end of its route
     away from the depot and waits there. ``remaining_picks`` are the positions
-    not yet picked, including one in progress; ``remaining_distance`` is the
-    walk still ahead along the route, from where the picker is (inside an edge,
-    the rest of that edge) to the route's end.
+    not yet picked, without one in progress (``picking_until`` covers it);
+    ``remaining_distance`` is the walk still ahead along the route, from where
+    the picker is (inside an edge, the rest of that edge) to the route's end.
     """
 
     active_order_ids: frozenset[int]

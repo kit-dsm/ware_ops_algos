@@ -29,7 +29,7 @@ def _started(end_time, distance, picks, here=(0, 0), picking_until=None, tour_id
 
 def test_an_idle_resource_is_free_now_or_after_the_tours_it_keeps():
     assert next_tour_start(50.0, ResourceFacts(0), PICKER) == 50.0
-    # Projected from now, the kept tour ends where the engine put it.
+    # Projected from now, the kept tour holds the picker for its planned 350 s.
     queued = TourView(2, 0, TourStates.SCHEDULED, Accepts.NONE, start_time=50.0,
                       end_time=400.0)
     assert next_tour_start(50.0, ResourceFacts(0), PICKER, [queued]) == 400.0
@@ -69,9 +69,10 @@ def test_kept_tours_follow_an_overdue_tour_with_their_planned_durations():
 
 
 def test_a_pick_in_progress_counts_until_its_end():
+    # The pick at (1, 1) ends at 720 and is not among the remaining picks; then
+    # 5 s of walk and the 10 s pick at (2, 2).
     view = _started(end_time=0.0, distance=10.0, here=(1, 1), picking_until=720.0,
-                    picks=[_pick((1, 1), 3), _pick((2, 2), 3)])
-    # The pick at (1, 1) ends at 720; then 5 s of walk and the 10 s pick at (2, 2).
+                    picks=[_pick((2, 2), 3)])
     assert tour_end(view, PICKER, 700.0) == 735.0
 
 
@@ -95,6 +96,16 @@ def test_breaks_follow_the_tour_and_an_absent_resource_returns():
     assert next_tour_start(700.0, ResourceFacts(0, present=False), PICKER) == 700.0
 
 
-def test_without_progress_a_tour_ends_at_its_planned_end():
-    view = TourView(1, 0, TourStates.STARTED, Accepts.NONE, end_time=800.0)
-    assert tour_end(view, PICKER, 700.0) == pytest.approx(800.0)
+def test_missing_facts_are_an_error_not_a_planned_end():
+    # A started tour without progress, a pending tour without its dispatch time,
+    # a tour that cannot be current, and a kept tour without planned times.
+    started = TourView(1, 0, TourStates.STARTED, Accepts.NONE, end_time=800.0)
+    pending = TourView(1, 0, TourStates.PENDING, Accepts.NONE, end_time=800.0)
+    scheduled = TourView(1, 0, TourStates.SCHEDULED, Accepts.NONE, start_time=0.0,
+                         end_time=800.0)
+    for view in (started, pending, scheduled):
+        with pytest.raises(ValueError):
+            tour_end(view, PICKER, 700.0)
+    unplanned = TourView(2, 0, TourStates.SCHEDULED, Accepts.NONE)
+    with pytest.raises(ValueError):
+        next_tour_start(700.0, ResourceFacts(0), PICKER, [unplanned])

@@ -11,6 +11,7 @@ the current one, follows in queue order with its planned duration, from the late
 of its predecessor's end and its binding earliest start, as the engine projects
 its queue. Their stored planned times are not used: the engine projected them
 from the current tour's planned end, which a tour behind its plan has passed.
+Missing facts are an error, never replaced by a stored planned end.
 
 A tour that runs to plan ends at its planned end either way; a tour that is
 behind its plan keeps its resource busy for what is left of it, and the kept
@@ -49,36 +50,31 @@ def next_tour_start(now: float, facts: ResourceFacts, resource: Resource,
         if current is not None and view.tour_id == current.tour_id:
             continue
         if view.start_time is None or view.end_time is None:
-            start = max(start, view.end_time or now)
-            continue
+            raise ValueError(f"Kept tour {view.tour_id} has no planned times")
         if view.earliest_start is not None:
             start = max(start, view.earliest_start)
-        # Where the projection already starts the tour here, its end is exact.
-        start = (view.end_time if start == view.start_time
-                 else start + (view.end_time - view.start_time))
+        start += view.end_time - view.start_time
     return start
 
 
 def tour_end(view: TourView, resource: Resource, now: float) -> float:
-    """When the pending or started tour ``view`` ends at expected times from ``now``."""
-    progress = view.progress
-    if view.status is TourStates.STARTED and progress is not None:
-        picks = list(progress.remaining_picks)
-        begin = now
-        if progress.picking_until is not None and progress.picking_until > now:
-            begin = progress.picking_until
-            here = tuple(float(c) for c in progress.routing_origin.position)
-            for index, pick in enumerate(picks):
-                if tuple(float(c) for c in pick.pick_node) == here:
-                    del picks[index]
-                    break
-        return (begin + (progress.remaining_distance or 0.0) / resource.speed
-                + sum(pick_time(resource, pick.amount) for pick in picks))
+    """When the pending or started tour ``view`` ends at expected times from ``now``.
+
+    A started tour needs its progress with the remaining walk; a pending tour its
+    dispatch time (``start_time``, set when its setup began), route and batch."""
+    if view.status is TourStates.STARTED:
+        progress = view.progress
+        if progress is None or progress.remaining_distance is None:
+            raise ValueError(f"Started tour {view.tour_id} has no progress")
+        begin = now if progress.picking_until is None else max(now, progress.picking_until)
+        return (begin + progress.remaining_distance / resource.speed
+                + sum(pick_time(resource, pick.amount) for pick in progress.remaining_picks))
     if view.status is TourStates.PENDING:
-        dispatched = now if view.start_time is None else view.start_time
-        setup_end = max(now, dispatched + (resource.tour_setup_time or 0.0))
-        distance = view.route.distance if view.route is not None else 0.0
-        picks = view.batch.pick_positions if view.batch is not None else ()
-        return (setup_end + distance / resource.speed
-                + sum(pick_time(resource, pick.amount) for pick in picks))
-    return now if view.end_time is None else view.end_time
+        if view.start_time is None or view.route is None or view.batch is None:
+            raise ValueError(f"Pending tour {view.tour_id} lacks its dispatch time, "
+                             f"route or batch")
+        setup_end = max(now, view.start_time + (resource.tour_setup_time or 0.0))
+        return (setup_end + view.route.distance / resource.speed
+                + sum(pick_time(resource, pick.amount) for pick in view.batch.pick_positions))
+    raise ValueError(f"Tour {view.tour_id} is {view.status.value}: "
+                     f"only a pending or started tour is current")
