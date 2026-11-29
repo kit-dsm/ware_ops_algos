@@ -27,9 +27,10 @@ class ResourceStates(str, Enum):
 
     A classification the simulator derives from a resource's tours and
     presence, never stored and without transitions (only ``TourStates`` has
-    them): busy with a pending or started tour, otherwise on a break if absent
-    with a known return, otherwise off shift if absent, otherwise reserved if
-    it has committed tours, otherwise idle.
+    them): busy with a pending or started tour, leaving instead if it has also
+    asked to leave until the next shift (it is present until that tour ends),
+    otherwise on a break if absent with a known return, otherwise off shift if
+    absent, otherwise reserved if it has committed tours, otherwise idle.
     """
 
     OFF_SHIFT = "off_shift"
@@ -37,6 +38,7 @@ class ResourceStates(str, Enum):
     IDLE = "idle"
     RESERVED = "reserved"
     BUSY = "busy"
+    LEAVING = "leaving"
 
 
 class Accepts(str, Enum):

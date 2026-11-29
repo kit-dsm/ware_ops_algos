@@ -88,12 +88,16 @@ def test_breaks_follow_the_tour_and_an_absent_resource_returns():
     view = _started(end_time=0.0, distance=0.0, picks=[])
     assert next_tour_start(700.0, ResourceFacts(0, current_tour=view,
                                                 requested_breaks=(1800.0,)), PICKER) == 2500.0
-    # Leaving until the next shift, or away without a known return: no time is known.
-    assert next_tour_start(700.0, ResourceFacts(0, current_tour=view,
-                                                requested_breaks=(None,)), PICKER) == 700.0
     assert next_tour_start(700.0, ResourceFacts(0, present=False, return_at=900.0),
                            PICKER) == 900.0
+    # Away without a known return: no time is known.
     assert next_tour_start(700.0, ResourceFacts(0, present=False), PICKER) == 700.0
+    # Leaving until the next shift (casim C25): free when its tour ends, 30 s of
+    # walk from now, not now, whatever it asked for before leaving.
+    walking = _started(end_time=0.0, distance=60.0, picks=[])
+    for breaks in ((None,), (1800.0, None)):
+        assert next_tour_start(700.0, ResourceFacts(0, current_tour=walking,
+                                                    requested_breaks=breaks), PICKER) == 730.0
 
 
 def test_missing_facts_are_an_error_not_a_planned_end():

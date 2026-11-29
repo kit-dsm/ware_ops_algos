@@ -6,8 +6,10 @@ what is left of it at expected times: the rest of a pending tour's setup, then
 its route; for a started tour the remaining walk at the resource's speed and the
 expected time of each remaining pick under the resource's planning model (a pick
 in progress until its end). The requested breaks follow; an absent resource is
-free at its known return. Each committed tour the decision must keep, other than
-the current one, follows in queue order with its planned duration, from the later
+free at its known return. A resource that asked to leave until the next shift
+(``leaving``) is free at the end of its current tour, after which it leaves.
+Each committed tour the decision must keep, other than the current one, follows
+in queue order with its planned duration, from the later
 of its predecessor's end and its binding earliest start, as the engine projects
 its queue. Their stored planned times are not used: the engine projected them
 from the current tour's planned end, which a tour behind its plan has passed.
@@ -44,8 +46,12 @@ def next_tour_start(now: float, facts: ResourceFacts, resource: Resource,
     free = now if current is None else max(now, tour_end(current, resource, now))
     if not facts.present:
         free = facts.return_at
-    start = now if free is None or None in facts.requested_breaks else (
-        free + sum(facts.requested_breaks))
+    if facts.present and None in facts.requested_breaks:
+        start = free      # leaving: the end of its current tour (casim C25)
+    elif free is None or None in facts.requested_breaks:
+        start = now
+    else:
+        start = free + sum(facts.requested_breaks)
     for view in kept:
         if current is not None and view.tour_id == current.tour_id:
             continue
