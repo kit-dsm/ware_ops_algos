@@ -37,6 +37,10 @@ class RecordedLine:
     article_id: int
     pick_node: tuple[float, float]
 
+    def __deepcopy__(self, memo):
+        # Immutable: a deep copy shares it, as it shares a tuple of atoms.
+        return self
+
 
 @dataclass(frozen=True)
 class RecordedTour:

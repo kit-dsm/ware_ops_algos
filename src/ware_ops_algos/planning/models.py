@@ -41,6 +41,10 @@ class TourProgress:
     remaining_picks: tuple[PickPosition, ...] = ()
     remaining_distance: float | None = None
 
+    def __deepcopy__(self, memo):
+        # Immutable: a deep copy shares it, as it shares a tuple of atoms.
+        return self
+
 
 @dataclass(frozen=True)
 class TourView:

@@ -39,6 +39,10 @@ class PickPosition:
     in_store: int
     article_name: Optional[str] = None,
 
+    def __deepcopy__(self, memo):
+        # Immutable: a deep copy shares it, as it shares a tuple of atoms.
+        return self
+
 
 @dataclass
 class WarehouseOrder:
@@ -82,6 +86,10 @@ class NodeType(Enum):
 class RouteNode(NamedTuple):
     position: tuple[int, int]
     node_type: NodeType
+
+    def __deepcopy__(self, memo):
+        # Immutable: a deep copy shares it, as it shares a tuple of atoms.
+        return self
 
 
 @dataclass(frozen=True)
@@ -151,6 +159,8 @@ class Job:
     n_picks: int
     route: Optional[Route] = None
     batch: Optional[BatchObject] = None
+    # The planning parameters processing_time was computed with, if known.
+    timed_with: Optional[tuple] = field(default=None, compare=False, repr=False)
 
     @property
     def distance(self) -> float:

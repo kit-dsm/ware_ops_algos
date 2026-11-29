@@ -9,7 +9,7 @@ from ware_ops_algos.algorithms.algorithm_interfaces import (
     Job,
     ScheduledJob,
 )
-from ware_ops_algos.domain_models import Resource, Resources, pick_time
+from ware_ops_algos.domain_models import Resource, Resources
 
 
 def _processing_time(route: Route, picker: Resource) -> float:
@@ -18,10 +18,25 @@ def _processing_time(route: Route, picker: Resource) -> float:
     if picker.time_per_pick is None and picker.pick_time_model is None:
         raise ValueError(f"Resource {picker.id} needs 'time_per_pick' or 'pick_time_model'.")
     walk = route.distance / picker.speed
-    if picker.pick_time_model is not None and getattr(route, "batch", None) is not None:
-        return walk + sum(pick_time(picker, position.amount)
-                          for position in route.batch.pick_positions)
+    model = picker.pick_time_model
+    if model is not None and getattr(route, "batch", None) is not None:
+        # pick_time of each line; the model called directly, in the same order.
+        return walk + sum(map(model, [position.amount
+                                      for position in route.batch.pick_positions]))
     return walk + picker.time_per_pick * len(route.item_sequence)
+
+
+def _timing(picker: Resource) -> tuple:
+    """All a picker's processing time of a route depends on (_processing_time)."""
+    return picker.speed, picker.time_per_pick, picker.pick_time_model
+
+
+def _timed(job: Job, picker: Resource) -> Job:
+    """``job`` with its processing time on ``picker``, computed again only if needed."""
+    timing = _timing(picker)
+    processing_time = (job.processing_time if job.timed_with == timing
+                       else _processing_time(job.route, picker))
+    return replace(job, processing_time=processing_time, timed_with=timing)
 
 def build_jobs(
     routes: list[Route],
@@ -36,7 +51,8 @@ def build_jobs(
             processing_time=_processing_time(route, ref_picker),
             release_time=route.arrival_time if release_time is None else release_time,
             due_date=route.earliest_due_date,
-            n_picks=len(route.item_sequence)
+            n_picks=len(route.item_sequence),
+            timed_with=_timing(ref_picker),
         )
         for i, route in enumerate(routes)
     ]
@@ -57,7 +73,7 @@ def earliest_free_assignment(
     for job in ordered_jobs:
         avail, ridx, picker = heapq.heappop(heap)
         start = max(job.release_time, avail)
-        actual_job = replace(job, processing_time=_processing_time(job.route, picker))
+        actual_job = _timed(job, picker)
         end = start + picker.tour_setup_time + actual_job.processing_time
         scheduled.append(ScheduledJob(
             job=actual_job,
@@ -154,7 +170,7 @@ class RecordedScheduling(Scheduler):
             if job is None:
                 continue
             picker = pickers[tour.picker_id]
-            job = replace(job, processing_time=_processing_time(job.route, picker))
+            job = _timed(job, picker)
             start = max(job.release_time, free.get(picker.id, 0.0),
                         tour.start_s if tour.start_s is not None else float("-inf"))
             end = start + (picker.tour_setup_time or 0.0) + job.processing_time
