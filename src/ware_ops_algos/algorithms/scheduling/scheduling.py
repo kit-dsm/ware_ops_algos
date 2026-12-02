@@ -68,6 +68,57 @@ def earliest_free_assignment(
     return scheduled
 
 
+def assign_ordered_jobs(
+    ordered_jobs: list[Job],
+    resources: Resources,
+    available_from: dict[int, float] | None = None,
+    picker_selection: str = "earliest_free",
+    objective_weights: tuple[float, float, float] = (1.0, 1.0, 1.0),
+) -> list[ScheduledJob]:
+    """Assign a fixed job order with a configurable picker decision rule.
+
+    ``global_objective`` uses the marginal increase in total picker time,
+    makespan, and per-order tardiness. It is a greedy dispatch rule, not a
+    joint search over job sequences.
+    """
+    if picker_selection not in {"earliest_free", "earliest_completion",
+                                "global_objective"}:
+        raise ValueError(f"Unknown picker selection: {picker_selection}")
+    if len(objective_weights) != 3 or any(weight < 0 for weight in objective_weights):
+        raise ValueError("objective weights must contain three nonnegative values")
+    if picker_selection == "earliest_free":
+        return earliest_free_assignment(ordered_jobs, resources, available_from)
+
+    available = {picker.id: (available_from or {}).get(picker.id, 0.0)
+                 for picker in resources.resources}
+    makespan = max(available.values(), default=0.0)
+    scheduled = []
+    for job in ordered_jobs:
+        candidates = []
+        for index, picker in enumerate(resources.resources):
+            start = max(job.release_time, available[picker.id])
+            actual_job = replace(job, processing_time=_processing_time(job.route, picker))
+            duration = picker.tour_setup_time + actual_job.processing_time
+            end = start + duration
+            if picker_selection == "earliest_completion":
+                score = (end, index)
+            else:
+                orders = job.route.batch.orders if job.route and job.route.batch else ()
+                tardiness = (sum(max(0.0, end - order.due_date) for order in orders)
+                             if orders else max(0.0, end - job.due_date))
+                marginal = (objective_weights[0] * duration
+                            + objective_weights[1] * max(0.0, end - makespan)
+                            + objective_weights[2] * tardiness)
+                score = (marginal, end, index)
+            candidates.append((score, picker, actual_job, start, end))
+        _, picker, actual_job, start, end = min(candidates, key=lambda x: x[0])
+        scheduled.append(ScheduledJob(job=actual_job, picker_id=picker.id,
+                                      start_time=start, end_time=end))
+        available[picker.id] = end
+        makespan = max(makespan, end)
+    return scheduled
+
+
 class Scheduler(Algorithm[list[Job], SchedulingSolution]):
     def __init__(self, resources: Resources,
                  available_from: dict[int, float] | None = None, **kwargs):
@@ -87,10 +138,20 @@ class Scheduler(Algorithm[list[Job], SchedulingSolution]):
 
 
 class PriorityScheduler(Scheduler):
+    def __init__(self, resources: Resources,
+                 available_from: dict[int, float] | None = None,
+                 picker_selection: str = "earliest_free",
+                 objective_weights: tuple[float, float, float] = (1.0, 1.0, 1.0),
+                 **kwargs):
+        super().__init__(resources, available_from=available_from, **kwargs)
+        self.picker_selection = picker_selection
+        self.objective_weights = objective_weights
+
     def _schedule(self, jobs: list[Job]) -> list[ScheduledJob]:
         ordered = sorted(jobs, key=self._priority)
-        return earliest_free_assignment(ordered, self.resources,
-                                        self.available_from)
+        return assign_ordered_jobs(ordered, self.resources,
+                                   self.available_from, self.picker_selection,
+                                   self.objective_weights)
 
     @abstractmethod
     def _priority(self, job: Job) -> float:

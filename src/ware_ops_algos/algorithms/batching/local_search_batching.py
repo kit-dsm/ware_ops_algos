@@ -1,4 +1,5 @@
 import time
+from typing import Callable
 
 from ware_ops_algos.algorithms.algorithm_interfaces import (
     BatchObject,
@@ -23,6 +24,8 @@ class LocalSearchBatching(Batching):
         start_batching_kwargs: dict | None = None,
         time_limit: float = 120.0,
         verbose: bool = False,
+        solution_cost_function: Callable[[list[BatchObject]], float] | None = None,
+        prescribed_batch_count: int | None = None,
     ):
         super().__init__(pick_cart, articles)
 
@@ -32,15 +35,23 @@ class LocalSearchBatching(Batching):
         self.start_batching_kwargs = start_batching_kwargs or {}
         self.time_limit = time_limit
         self.verbose = verbose
+        self.solution_cost_function = solution_cost_function
+        self.prescribed_batch_count = prescribed_batch_count
 
         self._route_cache = {}
         self._router = routing_class(**routing_class_kwargs)
         self._start_time = None
 
+        neighborhood_kwargs = {}
+        if solution_cost_function is not None:
+            neighborhood_kwargs["solution_cost_function"] = solution_cost_function
+        if prescribed_batch_count is not None:
+            neighborhood_kwargs["preserve_batch_count"] = True
         self.neighborhoods = [
             neighborhood_class(
                 capacity_checker=self.capacity_checker,
                 cost_function=self._batch_cost_from_orders,
+                **neighborhood_kwargs,
             )
             for neighborhood_class in neighborhood_classes
         ]
@@ -59,8 +70,15 @@ class LocalSearchBatching(Batching):
 
     def _run(self, input_data: list[WarehouseOrder]) -> BatchingSolution:
         self.order_list = input_data
+        self._route_cache = {}
         start_batches = self._create_start_batches()
+        if (self.prescribed_batch_count is not None and
+                len(start_batches) != self.prescribed_batch_count):
+            raise ValueError("starting solution violates prescribed batch count")
         batches = self._local_search(start_batches)
+        if (self.prescribed_batch_count is not None and
+                len(batches) != self.prescribed_batch_count):
+            raise ValueError("local search violates prescribed batch count")
         return BatchingSolution(batches=batches)
 
     def _create_start_batches(self) -> list[BatchObject]:
@@ -78,10 +96,7 @@ class LocalSearchBatching(Batching):
     ) -> list[BatchObject]:
         self._start_time = time.time()
 
-        initial_cost = sum(
-            self._batch_cost_from_orders(batch.orders)
-            for batch in batches
-        )
+        initial_cost = self._solution_cost(batches)
         self._record_objective(initial_cost)
 
         if self.verbose:
@@ -110,10 +125,7 @@ class LocalSearchBatching(Batching):
             iteration += 1
             overall_improved = False
 
-            iteration_start_cost = sum(
-                self._batch_cost_from_orders(batch.orders)
-                for batch in batches
-            )
+            iteration_start_cost = self._solution_cost(batches)
 
             iteration_improvements = {
                 type(neighborhood).__name__: 0
@@ -136,20 +148,14 @@ class LocalSearchBatching(Batching):
                         iteration_improvements[neighborhood_name] += 1
                         total_improvements[neighborhood_name] += 1
 
-                        current_cost = sum(
-                            self._batch_cost_from_orders(batch.orders)
-                            for batch in batches
-                        )
+                        current_cost = self._solution_cost(batches)
                         self._record_objective(current_cost)
 
                 if self._time_limit_exceeded():
                     break
 
             if overall_improved:
-                iteration_end_cost = sum(
-                    self._batch_cost_from_orders(batch.orders)
-                    for batch in batches
-                )
+                iteration_end_cost = self._solution_cost(batches)
                 improvement = iteration_start_cost - iteration_end_cost
 
                 if self.verbose:
@@ -174,10 +180,7 @@ class LocalSearchBatching(Batching):
             if not overall_improved:
                 break
 
-        final_cost = sum(
-            self._batch_cost_from_orders(batch.orders)
-            for batch in batches
-        )
+        final_cost = self._solution_cost(batches)
         total_cost_improvement = initial_cost - final_cost
         elapsed = time.time() - self._start_time
 
@@ -210,6 +213,12 @@ class LocalSearchBatching(Batching):
             print(f"{'=' * 60}\n")
 
         return batches
+
+    def _solution_cost(self, batches: list[BatchObject]) -> float:
+        if self.solution_cost_function is not None:
+            return self.solution_cost_function(batches)
+        return sum(self._batch_cost_from_orders(batch.orders)
+                   for batch in batches)
 
     def _batch_cost_from_orders(self, orders: list[WarehouseOrder]) -> float:
         """Calculate routing cost for a list of orders with caching."""
