@@ -32,6 +32,9 @@ class GreedyItemAssignment(ItemAssignment):
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         orders = input_data
+        remaining_stock = {id(loc): loc.amount
+                           for locations in self._location_lookup.values()
+                           for loc in locations}
 
         warehouse_orders = []
         for order in orders:
@@ -44,7 +47,9 @@ class GreedyItemAssignment(ItemAssignment):
                     if remaining <= 0:
                         break
 
-                    pick_qty = min(remaining, loc.amount)
+                    pick_qty = min(remaining, remaining_stock[id(loc)])
+                    if pick_qty <= 0:
+                        continue
                     resolved.append(PickPosition(
                         order_number=pos.order_number,
                         article_id=pos.article_id,
@@ -54,6 +59,13 @@ class GreedyItemAssignment(ItemAssignment):
                         article_name=pos.article_name,
                     ))
                     remaining -= pick_qty
+                    remaining_stock[id(loc)] -= pick_qty
+
+                if remaining:
+                    raise ValueError(
+                        f"Insufficient inventory for article {pos.article_id}: "
+                        f"{remaining} units unfulfilled"
+                    )
 
             warehouse_orders.append(WarehouseOrder(
                 order_id=order.order_id,
@@ -111,6 +123,9 @@ class NearestNeighborItemAssignment(ItemAssignment):
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         orders = deepcopy(input_data)
+        self._remaining_stock = {id(loc): loc.amount
+                                 for locations in self.article_location_mapping.values()
+                                 for loc in locations}
         warehouse_orders = []
         for order in orders:
             resolved = self._select_for_order(order)
@@ -142,7 +157,11 @@ class NearestNeighborItemAssignment(ItemAssignment):
                     key=lambda loc: self.distance_matrix.at[current_loc, (loc.x, loc.y)]
                 )
 
-                pick_qty = min(demand - fulfilled, nearest.amount)
+                pick_qty = min(demand - fulfilled,
+                               self._remaining_stock[id(nearest)])
+                if pick_qty <= 0:
+                    candidates.remove(nearest)
+                    continue
 
                 resolved.append(PickPosition(
                         order_number=pos.order_number,
@@ -154,13 +173,17 @@ class NearestNeighborItemAssignment(ItemAssignment):
                     ))
 
                 fulfilled += pick_qty
+                self._remaining_stock[id(nearest)] -= pick_qty
                 current_loc = (nearest.x, nearest.y)
 
                 # Remove this location from candidates
                 candidates.remove(nearest)
 
             if fulfilled < demand:
-                print(f"Could not fully fulfill article {sku}. Needed {demand}, got {fulfilled}")
+                raise ValueError(
+                    f"Insufficient inventory for article {sku}: "
+                    f"{demand - fulfilled} units unfulfilled"
+                )
 
         return resolved
 

@@ -18,7 +18,9 @@ def _processing_time(route: Route, picker: Resource) -> float:
     if picker.time_per_pick is None:
         raise ValueError(f"Resource {picker.id} needs 'time_per_pick'.")
     # setup = picker.tour_setup_time
-    return (route.distance / picker.speed) + picker.time_per_pick * len(route.item_sequence) #+ setup
+    units = (sum(position.in_store for position in route.batch.pick_positions)
+             if route.batch is not None else len(route.item_sequence))
+    return (route.distance / picker.speed) + picker.time_per_pick * units #+ setup
 
 def build_jobs(
     routes: list[Route],
