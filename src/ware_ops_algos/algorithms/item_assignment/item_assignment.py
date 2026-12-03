@@ -33,12 +33,9 @@ class GreedyItemAssignment(ItemAssignment):
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         orders = input_data
-
-        all_article_ids: set[int] = {
-            pos.article_id
-            for order in orders
-            for pos in order.order_positions
-        }
+        remaining_stock = {id(loc): loc.amount
+                           for locations in self._location_lookup.values()
+                           for loc in locations}
 
         warehouse_orders = []
         for order in orders:
@@ -51,7 +48,9 @@ class GreedyItemAssignment(ItemAssignment):
                     if remaining <= 0:
                         break
 
-                    pick_qty = min(remaining, loc.amount)
+                    pick_qty = min(remaining, remaining_stock[id(loc)])
+                    if pick_qty <= 0:
+                        continue
                     resolved.append(PickPosition(
                         order_number=pos.order_number,
                         article_id=pos.article_id,
@@ -61,6 +60,11 @@ class GreedyItemAssignment(ItemAssignment):
                         article_name=pos.article_name,
                     ))
                     remaining -= pick_qty
+                    remaining_stock[id(loc)] -= pick_qty
+
+                if remaining:
+                    raise ValueError(f"Insufficient inventory for article {pos.article_id}: "
+                                     f"{remaining} units unfulfilled")
 
             warehouse_orders.append(WarehouseOrder(
                 order_id=order.order_id,
@@ -118,9 +122,12 @@ class NearestNeighborItemAssignment(ItemAssignment):
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         orders = deepcopy(input_data)
+        remaining_stock = {id(loc): loc.amount
+                           for locations in self.article_location_mapping.values()
+                           for loc in locations}
         warehouse_orders = []
         for order in orders:
-            resolved = self._select_for_order(order)
+            resolved = self._select_for_order(order, remaining_stock)
             warehouse_orders.append(WarehouseOrder(order_id=order.order_id,
                                                    parent_order_id=order.parent_order_id,
                                                    due_date=order.due_date,
@@ -130,7 +137,8 @@ class NearestNeighborItemAssignment(ItemAssignment):
 
         return ItemAssignmentSolution(resolved_orders=warehouse_orders)
 
-    def _select_for_order(self, order: Order) -> list[PickPosition]:
+    def _select_for_order(self, order: Order,
+                          remaining_stock: dict[int, int | float]) -> list[PickPosition]:
         """Select pick locations for a single order using nearest neighbor."""
         resolved = []
         current_loc = self.start_node
@@ -149,7 +157,10 @@ class NearestNeighborItemAssignment(ItemAssignment):
                     key=lambda loc: self.distance_matrix.at[current_loc, (loc.x, loc.y)]
                 )
 
-                pick_qty = min(demand - fulfilled, nearest.amount)
+                pick_qty = min(demand - fulfilled, remaining_stock[id(nearest)])
+                if pick_qty <= 0:
+                    candidates.remove(nearest)
+                    continue
 
                 resolved.append(PickPosition(
                         order_number=pos.order_number,
@@ -161,13 +172,15 @@ class NearestNeighborItemAssignment(ItemAssignment):
                     ))
 
                 fulfilled += pick_qty
+                remaining_stock[id(nearest)] -= pick_qty
                 current_loc = (nearest.x, nearest.y)
 
                 # Remove this location from candidates
                 candidates.remove(nearest)
 
             if fulfilled < demand:
-                print(f"Could not fully fulfill article {sku}. Needed {demand}, got {fulfilled}")
+                raise ValueError(f"Insufficient inventory for article {sku}: "
+                                 f"{demand - fulfilled} units unfulfilled")
 
         return resolved
 

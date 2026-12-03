@@ -12,7 +12,7 @@ TAXONOMY = {
         "variables": ["item_assignment", "batching", "routing", "batching_routing"]
     },
     "OBSRP": {
-        "objectives": ["distance", "makespan", "tardiness", "picking_time", "completion_time"],
+        "objectives": ["distance", "makespan", "tardiness", "picking_time", "completion_time", "comprehensive"],
         "variables": ["item_assignment", "batching", "scheduling", "routing"]
     }
 }
