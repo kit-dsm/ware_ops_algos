@@ -5,7 +5,6 @@ from typing import List, Dict, Optional
 import yaml
 from pathlib import Path
 
-from ware_ops_algos.domain_models import BaseDomainObject
 
 CONFIGS_FILENAME = "configs.yaml"
 
@@ -316,20 +315,6 @@ def flatten_data_card(domain: dict) -> dict:
         # recurse into nested objects
         features.update(flatten_data_card(obj))
     return features
-
-
-def create_domain_from_data_card(domain_class, type_enum, domain_data: Dict) -> BaseDomainObject:
-    """Factory to create domain object from data card."""
-    domain_type = type_enum(domain_data["type"][0])
-    features = domain_data.get("features", {})
-
-    # Create empty domain object
-    domain = domain_class(tpe=domain_type)
-
-    # Override get_features to return the dict
-    domain.get_features = lambda: features
-
-    return domain
 
 
 def load_packaged_algo_cards() -> List[AlgorithmCard]:

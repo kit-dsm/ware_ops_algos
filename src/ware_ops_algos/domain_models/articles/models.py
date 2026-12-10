@@ -29,12 +29,3 @@ class Articles(BaseDomainObject):
     tpe: ArticleType
     articles: Optional[list[Article]] = None
 
-    def get_features(self) -> dict[str, Any]:
-        features = {}
-        features["n_articles"] = len(self.articles)
-
-        if self.articles:
-            features["has_weight"] = any(a.weight is not None for a in self.articles)
-            features["has_volume"] = any(a.volume is not None for a in self.articles)
-
-        return features

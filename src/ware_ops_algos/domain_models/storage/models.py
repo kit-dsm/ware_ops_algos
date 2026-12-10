@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Optional
+from typing import Optional
 
 from ware_ops_algos.domain_models import BaseDomainObject
 
@@ -55,6 +55,9 @@ class StorageLocations(BaseDomainObject):
     tpe: StorageType
     locations: Optional[list[Location]] = None
     storage_slots: Optional[list[StorageLocation]] = None
+    # True if location amounts are inventory that picks deplete, shared by
+    # all orders; False if they only describe what a location holds.
+    finite_stock: bool = False
     article_location_mapping: Optional[dict[int, list[Location]]] = field(init=False, repr=False)
     location_article_mapping: Optional[dict[tuple[int | float, int | float], int]] = field(init=False, repr=False)
 
@@ -73,18 +76,3 @@ class StorageLocations(BaseDomainObject):
 
     def get_locations_by_article_id(self, article_id: int) -> list[Location]:
         return self.article_location_mapping[article_id]
-
-    def get_features(self) -> dict[str, Any]:
-        features = {}
-
-        # Aggregate features
-        features["n_locations"] = len(self.locations)
-        features["n_unique_articles"] = len(self.article_location_mapping)
-
-        features["amount"] = any(loc.amount is not None for loc in self.locations)
-        x_coords = [loc.x for loc in self.locations]
-        y_coords = [loc.y for loc in self.locations]
-        features["x"] = x_coords  # Keep for compatibility
-        features["y"] = y_coords
-        features["article_id"] = [loc.article_id for loc in self.locations]
-        return features

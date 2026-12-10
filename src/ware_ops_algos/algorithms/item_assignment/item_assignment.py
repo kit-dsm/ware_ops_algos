@@ -11,12 +11,50 @@ from ware_ops_algos.domain_models import Order, StorageLocations, Location
 
 
 class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
+    """Choose storage locations for every order line.
+
+    If the storage declares ``finite_stock``, location amounts are inventory
+    shared by all orders of one run: units an earlier order takes are no
+    longer available to later orders, and unmet demand is an error. Each run
+    starts again from the stored amounts, which are never modified. Otherwise
+    every order sees the full amounts.
+    """
+
     def __init__(self, storage_locations: StorageLocations, **kwargs):
         super().__init__(**kwargs)
         self.storage_locations = storage_locations
+        self._stock: dict[tuple, float] = {}
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         pass
+
+    @staticmethod
+    def _stock_key(loc: Location) -> tuple:
+        return loc.x, loc.y, loc.article_id
+
+    def _reset_stock(self) -> None:
+        self._stock = {}
+        for loc in self.storage_locations.locations:
+            key = self._stock_key(loc)
+            self._stock[key] = self._stock.get(key, 0) + loc.amount
+
+    @property
+    def _finite_stock(self) -> bool:
+        return getattr(self.storage_locations, "finite_stock", False)
+
+    def _available(self, loc: Location) -> float:
+        if not self._finite_stock:
+            return loc.amount
+        return self._stock[self._stock_key(loc)]
+
+    def _take(self, article_id: int, pick_node: tuple, quantity: float) -> None:
+        if self._finite_stock:
+            self._stock[(*pick_node, article_id)] -= quantity
+
+    def _check_fulfilled(self, article_id: int, demand: float, fulfilled: float) -> None:
+        if self._finite_stock and fulfilled < demand:
+            raise ValueError(f"Insufficient stock for article {article_id}: "
+                             f"{demand - fulfilled} of {demand} units unfulfilled")
 
 
 class GreedyItemAssignment(ItemAssignment):
@@ -26,32 +64,28 @@ class GreedyItemAssignment(ItemAssignment):
     algo_name = "GIA"
     def __init__(self, storage_locations: StorageLocations, **kwargs):
         super().__init__(storage_locations, **kwargs)
-        self._location_lookup: dict[int, list[Location]] = {
-            article_id: sorted(locs, key=lambda l: -l.amount)
-            for article_id, locs in storage_locations.article_location_mapping.items()
-        }
+        self._location_lookup: dict[int, list[Location]] = dict(
+            storage_locations.article_location_mapping)
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         orders = input_data
-
-        all_article_ids: set[int] = {
-            pos.article_id
-            for order in orders
-            for pos in order.order_positions
-        }
+        self._reset_stock()
 
         warehouse_orders = []
         for order in orders:
             resolved = []
             for pos in order.order_positions:
-                sorted_locs = self._location_lookup[pos.article_id]
+                sorted_locs = sorted(self._location_lookup[pos.article_id],
+                                     key=lambda loc: -self._available(loc))
                 remaining = pos.amount
 
                 for loc in sorted_locs:
                     if remaining <= 0:
                         break
 
-                    pick_qty = min(remaining, loc.amount)
+                    pick_qty = min(remaining, self._available(loc))
+                    if pick_qty <= 0:
+                        continue
                     resolved.append(PickPosition(
                         order_number=pos.order_number,
                         article_id=pos.article_id,
@@ -60,7 +94,9 @@ class GreedyItemAssignment(ItemAssignment):
                         in_store=pick_qty,
                         article_name=pos.article_name,
                     ))
+                    self._take(pos.article_id, (loc.x, loc.y), pick_qty)
                     remaining -= pick_qty
+                self._check_fulfilled(pos.article_id, pos.amount, pos.amount - remaining)
 
             warehouse_orders.append(WarehouseOrder(
                 order_id=order.order_id,
@@ -118,6 +154,7 @@ class NearestNeighborItemAssignment(ItemAssignment):
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         orders = deepcopy(input_data)
+        self._reset_stock()
         warehouse_orders = []
         for order in orders:
             resolved = self._select_for_order(order)
@@ -140,7 +177,8 @@ class NearestNeighborItemAssignment(ItemAssignment):
             demand = pos.amount
             fulfilled = 0
 
-            candidates = self.storage_locations.get_locations_by_article_id(sku).copy()
+            candidates = [loc for loc in self.storage_locations.get_locations_by_article_id(sku)
+                          if self._available(loc) > 0]
 
             while fulfilled < demand and candidates:
                 # Select location with min distance to current_loc
@@ -149,7 +187,8 @@ class NearestNeighborItemAssignment(ItemAssignment):
                     key=lambda loc: self.distance_matrix.at[current_loc, (loc.x, loc.y)]
                 )
 
-                pick_qty = min(demand - fulfilled, nearest.amount)
+                pick_qty = min(demand - fulfilled, self._available(nearest))
+                self._take(sku, (nearest.x, nearest.y), pick_qty)
 
                 resolved.append(PickPosition(
                         order_number=pos.order_number,
@@ -166,8 +205,7 @@ class NearestNeighborItemAssignment(ItemAssignment):
                 # Remove this location from candidates
                 candidates.remove(nearest)
 
-            if fulfilled < demand:
-                print(f"Could not fully fulfill article {sku}. Needed {demand}, got {fulfilled}")
+            self._check_fulfilled(sku, demand, fulfilled)
 
         return resolved
 
@@ -189,10 +227,16 @@ class PriorityItemAssignment(ItemAssignment):
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         orders = deepcopy(input_data)
+        self._reset_stock()
         warehouse_orders = []
 
         for order in orders:
             pick_positions = self._select_for_order(order)
+            for position in pick_positions:
+                self._take(position.article_id, position.pick_node, position.in_store)
+            for position in order.order_positions:
+                self._check_fulfilled(position.article_id, position.amount, sum(
+                    p.in_store for p in pick_positions if p.article_id == position.article_id))
             warehouse_orders.append(WarehouseOrder(
                 order_id=order.order_id,
                 parent_order_id=order.parent_order_id,
@@ -220,7 +264,8 @@ class PriorityItemAssignment(ItemAssignment):
         if initial_qty >= demand:
             return preselected
 
-        candidates = [loc for loc in sku_locations if loc not in preselected]
+        candidates = [loc for loc in sku_locations
+                      if loc not in preselected and self._available(loc) > 0]
         prioritized = sorted(candidates, key=priority_fn)
 
         selected = list(preselected)
@@ -230,16 +275,16 @@ class PriorityItemAssignment(ItemAssignment):
             if total_qty >= demand:
                 break
             selected.append(loc)
-            total_qty += loc.amount
+            total_qty += self._available(loc)
 
         # deselection phase: remove redundant (we may have added to many storage locations -> "overshooting"
         sorted_desc = sorted(selected, key=priority_fn, reverse=True)
-        total_qty = sum(loc.amount for loc in sorted_desc)
+        total_qty = sum(self._available(loc) for loc in sorted_desc)
 
         final = []
         for loc in sorted_desc:
-            if total_qty - loc.amount >= demand:
-                total_qty -= loc.amount
+            if total_qty - self._available(loc) >= demand:
+                total_qty -= self._available(loc)
             else:
                 final.append(loc)
 
@@ -249,7 +294,7 @@ class PriorityItemAssignment(ItemAssignment):
         result = []
         remaining = demand
         for loc in selected:
-            pick_qty = min(remaining, loc.amount)
+            pick_qty = min(remaining, self._available(loc))
             result.append((loc, pick_qty))
             remaining -= pick_qty
             if remaining <= 0:
@@ -303,7 +348,8 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
             demand_per_sku.keys(),
             key=lambda sku: len(self.storage_locations.get_locations_by_article_id(sku) or [])
         )
-        rarest_locations = self.storage_locations.get_locations_by_article_id(rarest_sku)
+        rarest_locations = [loc for loc in self.storage_locations.get_locations_by_article_id(rarest_sku)
+                            if self._available(loc) > 0]
 
         best_selection = None
         best_tour_length = float('inf')
@@ -326,7 +372,7 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
             sku_locations = self.storage_locations.get_locations_by_article_id(sku)
 
             preselected = [anchor] if anchor.article_id == sku else []
-            initial_qty = anchor.amount if anchor.article_id == sku else 0
+            initial_qty = self._available(anchor) if anchor.article_id == sku else 0
 
             priority_fn = lambda loc, a=anchor: self._priority_single(loc, a)
 
@@ -339,7 +385,7 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
 
     def _priority_single(self, loc: Location, anchor: Location) -> float:
         dist = self.distance_matrix.at[(loc.x, loc.y), (anchor.x, anchor.y)]
-        tiebreaker = (self.q_max - loc.amount) / self.q_max
+        tiebreaker = (self.q_max - self._available(loc)) / self.q_max
         return dist + tiebreaker
 
     def _calc_tour_length(self, pick_positions: list[PickPosition]) -> float:
@@ -401,7 +447,7 @@ class MinMaxItemAssignment(PriorityItemAssignment):
     def _priority_minmax(self, loc: Location, selected_positions: set) -> float:
         loc_pos = (loc.x, loc.y)
         max_dist = max(self.distance_matrix.at[loc_pos, pos] for pos in selected_positions)
-        tiebreaker = (self.q_max - loc.amount) / self.q_max
+        tiebreaker = (self.q_max - self._available(loc)) / self.q_max
         return max_dist + tiebreaker
 
 
@@ -456,5 +502,5 @@ class MinMinItemAssignment(PriorityItemAssignment):
         """P(i) = min{dist(i, j) for j in Ñ} + tiebreaker"""
         loc_pos = (loc.x, loc.y)
         min_dist = min(self.distance_matrix.at[loc_pos, pos] for pos in selected_positions)
-        tiebreaker = (self.q_max - loc.amount) / self.q_max
+        tiebreaker = (self.q_max - self._available(loc)) / self.q_max
         return min_dist + tiebreaker

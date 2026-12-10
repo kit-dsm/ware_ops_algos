@@ -221,15 +221,8 @@ class DomainAlgorithmMapper:
         Returns:
             True if all requirements are satisfied
         """
-        # Get domain properties
-        try:
-            domain_type = domain.get_type_value()
-        except:
-            domain_type = domain["type"]
-        try:
-            domain_features = domain.get_features()
-        except:
-            domain_features = domain["features"]
+        domain_type = domain["type"]
+        domain_features = domain["features"]
 
         # Get algorithm requirements
         required_types = requirements.get("type", [])

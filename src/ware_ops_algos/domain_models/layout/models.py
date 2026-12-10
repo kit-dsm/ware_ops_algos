@@ -1,4 +1,4 @@
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from enum import Enum
 from typing import Optional, Tuple
 
@@ -57,30 +57,3 @@ class LayoutData(BaseDomainObject):
     graph_data: Optional[LayoutParameters] = None
     layout_network: Optional[LayoutNetwork] = None
 
-    def get_features(self) -> dict[str, any]:
-        check_types = (nx.Graph, pd.DataFrame, np.ndarray, dict)
-        features = {}
-
-        if self.graph_data:
-            for f in fields(self.graph_data):
-                value = getattr(self.graph_data, f.name)
-                if value is not None:
-                    if isinstance(value, check_types):
-                        features[f"{f.name}"] = True
-                    elif isinstance(value, tuple):
-                        features[f.name] = list(value)
-                    else:
-                        features[f.name] = value
-
-        if self.layout_network:
-            for f in fields(self.layout_network):
-                value = getattr(self.layout_network, f.name)
-                if value is not None:
-                    if isinstance(value, check_types):
-                        features[f"{f.name}"] = True
-                    elif isinstance(value, tuple):
-                        features[f.name] = list(value)
-                    else:
-                        features[f.name] = value
-
-        return features

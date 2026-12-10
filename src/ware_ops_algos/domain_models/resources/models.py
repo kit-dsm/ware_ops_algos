@@ -123,17 +123,3 @@ class ManualPicker(Resource):
 class Resources(BaseDomainObject):
     tpe: ResourceType
     resources: Optional[list[Resource]] = None
-
-    def get_features(self) -> dict[str, any]:
-        features = {}
-
-        # Aggregate features
-        features["n_resources"] = len(self.resources)
-
-        features["capacity"] = any(r.capacity is not None for r in self.resources)
-        features["capacities"] = True
-        features["dimensions_type"] = True
-        features["speed"] = any(r.speed is not None for r in self.resources)
-        features["time_per_pick"] = any(r.time_per_pick is not None for r in self.resources)
-        features["current_location"] = any(r.current_location is not None for r in self.resources)
-        return features
