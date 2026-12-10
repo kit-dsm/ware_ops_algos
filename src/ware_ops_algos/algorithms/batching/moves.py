@@ -17,10 +17,14 @@ class Neighborhood(ABC):
 class ShiftNeighborhood(Neighborhood):
     def __init__(self,
                  capacity_checker: CapacityChecker,
-                 cost_function: Callable[[list[WarehouseOrder]], float]):
+                 cost_function: Callable[[list[WarehouseOrder]], float],
+                 solution_cost_function: Callable[[list[BatchObject]], float] | None = None,
+                 preserve_batch_count: bool = False):
         super().__init__()
         self.capacity_checker = capacity_checker
         self.cost_function = cost_function
+        self.solution_cost_function = solution_cost_function
+        self.preserve_batch_count = preserve_batch_count
 
     def improve(
         self,
@@ -44,18 +48,26 @@ class ShiftNeighborhood(Neighborhood):
                     temp_orders_i = batch_i.orders[:order_idx] + batch_i.orders[order_idx + 1:]
                     temp_orders_j = batch_j.orders + [order]
 
+                    if self.preserve_batch_count and not temp_orders_i:
+                        continue
+
                     if not self.capacity_checker.orders_fit(temp_orders_i) or \
                             not self.capacity_checker.orders_fit(temp_orders_j):
                         continue
 
                     # Compute costs
-                    old_cost_i = self.cost_function(batch_i.orders)
-                    old_cost_j = self.cost_function(batch_j.orders)
-                    old_total = old_cost_i + old_cost_j
-
-                    new_cost_i = self.cost_function(temp_orders_i)
-                    new_cost_j = self.cost_function(temp_orders_j)
-                    new_total = new_cost_i + new_cost_j
+                    if self.solution_cost_function is None:
+                        old_total = (self.cost_function(batch_i.orders)
+                                     + self.cost_function(batch_j.orders))
+                        new_total = (self.cost_function(temp_orders_i)
+                                     + self.cost_function(temp_orders_j))
+                    else:
+                        candidate = [BatchObject(batch.batch_id,
+                                     temp_orders_i if index == i else
+                                     temp_orders_j if index == j else batch.orders)
+                                     for index, batch in enumerate(batches)]
+                        old_total = self.solution_cost_function(batches)
+                        new_total = self.solution_cost_function(candidate)
 
                     if new_total < old_total - 1e-6:
                         # Apply improvement IN PLACE
@@ -74,10 +86,13 @@ class ShiftNeighborhood(Neighborhood):
 class SwapNeighborhood(Neighborhood):
     def __init__(self,
                  capacity_checker: CapacityChecker,
-                 cost_function: Callable[[list[WarehouseOrder]], float]):
+                 cost_function: Callable[[list[WarehouseOrder]], float],
+                 solution_cost_function: Callable[[list[BatchObject]], float] | None = None,
+                 preserve_batch_count: bool = False):
         super().__init__()
         self.capacity_checker = capacity_checker
         self.cost_function = cost_function
+        self.solution_cost_function = solution_cost_function
 
     def improve(self,
                 batches: list[BatchObject],
@@ -90,9 +105,8 @@ class SwapNeighborhood(Neighborhood):
                 batch_i = batches[i]
                 batch_j = batches[j]
 
-                old_cost_i = self.cost_function(batch_i.orders)
-                old_cost_j = self.cost_function(batch_j.orders)
-                old_total = old_cost_i + old_cost_j
+                old_total = (self.cost_function(batch_i.orders)
+                             + self.cost_function(batch_j.orders)) if self.solution_cost_function is None else self.solution_cost_function(batches)
 
                 for i_idx, order_i in enumerate(batch_i.orders):
                     for j_idx, order_j in enumerate(batch_j.orders):
@@ -104,9 +118,15 @@ class SwapNeighborhood(Neighborhood):
                             continue
 
                         # Compute new costs
-                        new_cost_i = self.cost_function(temp_orders_i)
-                        new_cost_j = self.cost_function(temp_orders_j)
-                        new_total = new_cost_i + new_cost_j
+                        if self.solution_cost_function is None:
+                            new_total = (self.cost_function(temp_orders_i)
+                                         + self.cost_function(temp_orders_j))
+                        else:
+                            candidate = [BatchObject(batch.batch_id,
+                                         temp_orders_i if index == i else
+                                         temp_orders_j if index == j else batch.orders)
+                                         for index, batch in enumerate(batches)]
+                            new_total = self.solution_cost_function(candidate)
 
                         if new_total < old_total - 1e-6:
                             batch_i.orders[i_idx] = order_j
