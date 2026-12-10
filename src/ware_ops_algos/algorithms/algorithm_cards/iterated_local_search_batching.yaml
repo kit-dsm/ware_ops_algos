@@ -1,0 +1,24 @@
+algo_name: ILSBatching
+problem_type: batching
+description: >
+  Iterated local search batching metaheuristic (perturbed local search)
+requirements:
+  resources:
+    type: [any]
+    features: [capacities, dimensions_type]
+  orders:
+    type: [any]
+    features: [order_id]
+  storage:
+    type: [any]
+  layout:
+    type: [any]
+objective: Distance
+configuration:
+  routing_class:
+    problem_type: routing
+  start_batching_class:
+    problem_type: batching
+implementation:
+  class_name: IteratedLocalSearchBatching
+  type: metaheuristic

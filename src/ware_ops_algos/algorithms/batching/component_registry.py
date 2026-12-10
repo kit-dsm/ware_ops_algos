@@ -6,6 +6,11 @@ from ware_ops_algos.algorithms.batching.seed_batching import (
     SharedArticlesSimilarity,
     MinDistanceSimilarity,
 )
+from ware_ops_algos.algorithms.batching.iterated_local_search_batching import (
+    BetterAcceptance,
+    RandomWalkAcceptance,
+    ThresholdAcceptance,
+)
 from ware_ops_algos.algorithms.batching.moves import (
     SwapNeighborhood,
     ShiftNeighborhood,
@@ -26,4 +31,10 @@ SIMILARITY_MEASURES = {
 NEIGHBORHOODS = {
     "SWAP": SwapNeighborhood,
     "SHIFT": ShiftNeighborhood,
+}
+
+ACCEPTANCE_CRITERIA = {
+    "BETTER": BetterAcceptance,
+    "RANDOM_WALK": RandomWalkAcceptance,
+    "THRESHOLD": ThresholdAcceptance,
 }

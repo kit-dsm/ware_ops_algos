@@ -1,3 +1,4 @@
+import random
 from abc import ABC, abstractmethod
 from typing import Callable
 
@@ -12,6 +13,13 @@ class Neighborhood(ABC):
         batches: list[BatchObject],
         should_stop: Callable[[], bool]
     ) -> tuple[list[BatchObject], bool]:
+        ...
+
+    @abstractmethod
+    def random_move(self, batches: list[BatchObject], rng: random.Random,
+                    attempts: int = 100) -> bool:
+        """Apply one random feasible move in place, regardless of cost (used to
+        perturb a local optimum). Returns False if none was found."""
         ...
 
 class ShiftNeighborhood(Neighborhood):
@@ -82,6 +90,28 @@ class ShiftNeighborhood(Neighborhood):
 
         return batches, False
 
+    def random_move(self, batches: list[BatchObject], rng: random.Random,
+                    attempts: int = 100) -> bool:
+        if len(batches) < 2:
+            return False
+        for _ in range(attempts):
+            i, j = rng.sample(range(len(batches)), 2)
+            if not batches[i].orders:
+                continue
+            order_idx = rng.randrange(len(batches[i].orders))
+            remaining = batches[i].orders[:order_idx] + batches[i].orders[order_idx + 1:]
+            moved = batches[j].orders + [batches[i].orders[order_idx]]
+            if self.preserve_batch_count and not remaining:
+                continue
+            if not (self.capacity_checker.orders_fit(remaining)
+                    and self.capacity_checker.orders_fit(moved)):
+                continue
+            batches[j].orders.append(batches[i].orders.pop(order_idx))
+            if not batches[i].orders:
+                batches.pop(i)
+            return True
+        return False
+
 
 class SwapNeighborhood(Neighborhood):
     def __init__(self,
@@ -134,3 +164,22 @@ class SwapNeighborhood(Neighborhood):
                             return batches, True
 
         return batches, False
+
+    def random_move(self, batches: list[BatchObject], rng: random.Random,
+                    attempts: int = 100) -> bool:
+        if len(batches) < 2:
+            return False
+        for _ in range(attempts):
+            i, j = rng.sample(range(len(batches)), 2)
+            if not batches[i].orders or not batches[j].orders:
+                continue
+            i_idx = rng.randrange(len(batches[i].orders))
+            j_idx = rng.randrange(len(batches[j].orders))
+            orders_i, orders_j = list(batches[i].orders), list(batches[j].orders)
+            orders_i[i_idx], orders_j[j_idx] = orders_j[j_idx], orders_i[i_idx]
+            if not (self.capacity_checker.orders_fit(orders_i)
+                    and self.capacity_checker.orders_fit(orders_j)):
+                continue
+            batches[i].orders[i_idx], batches[j].orders[j_idx] = orders_i[i_idx], orders_j[j_idx]
+            return True
+        return False
