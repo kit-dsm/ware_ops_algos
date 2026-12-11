@@ -39,6 +39,9 @@ class ShiftNeighborhood(Neighborhood):
         batches: list[BatchObject],
         should_stop: Callable[[], bool],
     ) -> tuple[list[BatchObject], bool]:
+        # Batches stay unchanged until a move is applied, so score them once.
+        current_total = (self.solution_cost_function(batches)
+                         if self.solution_cost_function is not None else None)
         for i in range(len(batches)):
             batch_i = batches[i]
 
@@ -74,7 +77,7 @@ class ShiftNeighborhood(Neighborhood):
                                      temp_orders_i if index == i else
                                      temp_orders_j if index == j else batch.orders)
                                      for index, batch in enumerate(batches)]
-                        old_total = self.solution_cost_function(batches)
+                        old_total = current_total
                         new_total = self.solution_cost_function(candidate)
 
                     if new_total < old_total - 1e-6:
@@ -127,6 +130,9 @@ class SwapNeighborhood(Neighborhood):
     def improve(self,
                 batches: list[BatchObject],
                 should_stop: Callable[[], bool]) -> tuple[list[BatchObject], bool]:
+        # Batches stay unchanged until a move is applied, so score them once.
+        current_total = (self.solution_cost_function(batches)
+                         if self.solution_cost_function is not None else None)
         for i in range(len(batches)):
             for j in range(i + 1, len(batches)):
                 if should_stop():
@@ -136,7 +142,7 @@ class SwapNeighborhood(Neighborhood):
                 batch_j = batches[j]
 
                 old_total = (self.cost_function(batch_i.orders)
-                             + self.cost_function(batch_j.orders)) if self.solution_cost_function is None else self.solution_cost_function(batches)
+                             + self.cost_function(batch_j.orders)) if self.solution_cost_function is None else current_total
 
                 for i_idx, order_i in enumerate(batch_i.orders):
                     for j_idx, order_j in enumerate(batch_j.orders):
