@@ -17,19 +17,9 @@ def test_swap_can_use_whole_solution_cost():
     def objective(candidate):
         return 0 if {order.order_id for order in candidate[0].orders} == {1, 3} else 10
     move = SwapNeighborhood(TwoOrderCapacity(), lambda orders: 0,
-                            solution_cost_function=objective,
-                            preserve_batch_count=True)
+                            solution_cost_function=objective)
     improved, changed = move.improve(batches, lambda: False)
     assert changed
     assert len(improved) == 2
     assert objective(improved) == 0
 
-
-def test_shift_preserves_nonempty_batch_when_required():
-    batches = [BatchObject(0, [WarehouseOrder(order_id=1)]),
-               BatchObject(1, [WarehouseOrder(order_id=2)])]
-    move = ShiftNeighborhood(TwoOrderCapacity(), lambda orders: -len(orders),
-                             preserve_batch_count=True)
-    result, changed = move.improve(batches, lambda: False)
-    assert not changed
-    assert len(result) == 2

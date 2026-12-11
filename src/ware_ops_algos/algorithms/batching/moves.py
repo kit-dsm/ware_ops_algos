@@ -26,13 +26,11 @@ class ShiftNeighborhood(Neighborhood):
     def __init__(self,
                  capacity_checker: CapacityChecker,
                  cost_function: Callable[[list[WarehouseOrder]], float],
-                 solution_cost_function: Callable[[list[BatchObject]], float] | None = None,
-                 preserve_batch_count: bool = False):
+                 solution_cost_function: Callable[[list[BatchObject]], float] | None = None):
         super().__init__()
         self.capacity_checker = capacity_checker
         self.cost_function = cost_function
         self.solution_cost_function = solution_cost_function
-        self.preserve_batch_count = preserve_batch_count
 
     def improve(
         self,
@@ -58,9 +56,6 @@ class ShiftNeighborhood(Neighborhood):
                     # Check capacity BEFORE computing costs
                     temp_orders_i = batch_i.orders[:order_idx] + batch_i.orders[order_idx + 1:]
                     temp_orders_j = batch_j.orders + [order]
-
-                    if self.preserve_batch_count and not temp_orders_i:
-                        continue
 
                     if not self.capacity_checker.orders_fit(temp_orders_i) or \
                             not self.capacity_checker.orders_fit(temp_orders_j):
@@ -104,8 +99,6 @@ class ShiftNeighborhood(Neighborhood):
             order_idx = rng.randrange(len(batches[i].orders))
             remaining = batches[i].orders[:order_idx] + batches[i].orders[order_idx + 1:]
             moved = batches[j].orders + [batches[i].orders[order_idx]]
-            if self.preserve_batch_count and not remaining:
-                continue
             if not (self.capacity_checker.orders_fit(remaining)
                     and self.capacity_checker.orders_fit(moved)):
                 continue
@@ -120,8 +113,7 @@ class SwapNeighborhood(Neighborhood):
     def __init__(self,
                  capacity_checker: CapacityChecker,
                  cost_function: Callable[[list[WarehouseOrder]], float],
-                 solution_cost_function: Callable[[list[BatchObject]], float] | None = None,
-                 preserve_batch_count: bool = False):
+                 solution_cost_function: Callable[[list[BatchObject]], float] | None = None):
         super().__init__()
         self.capacity_checker = capacity_checker
         self.cost_function = cost_function

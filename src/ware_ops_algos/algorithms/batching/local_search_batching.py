@@ -25,7 +25,6 @@ class LocalSearchBatching(Batching):
         time_limit: float = 120.0,
         verbose: bool = False,
         solution_cost_function: Callable[[list[BatchObject]], float] | None = None,
-        prescribed_batch_count: int | None = None,
     ):
         super().__init__(pick_cart, articles)
 
@@ -36,7 +35,6 @@ class LocalSearchBatching(Batching):
         self.time_limit = time_limit
         self.verbose = verbose
         self.solution_cost_function = solution_cost_function
-        self.prescribed_batch_count = prescribed_batch_count
 
         self._route_cache = {}
         self._router = routing_class(**routing_class_kwargs)
@@ -45,8 +43,6 @@ class LocalSearchBatching(Batching):
         neighborhood_kwargs = {}
         if solution_cost_function is not None:
             neighborhood_kwargs["solution_cost_function"] = solution_cost_function
-        if prescribed_batch_count is not None:
-            neighborhood_kwargs["preserve_batch_count"] = True
         self.neighborhoods = [
             neighborhood_class(
                 capacity_checker=self.capacity_checker,
@@ -72,13 +68,7 @@ class LocalSearchBatching(Batching):
         self.order_list = input_data
         self._route_cache = {}
         start_batches = self._create_start_batches()
-        if (self.prescribed_batch_count is not None and
-                len(start_batches) != self.prescribed_batch_count):
-            raise ValueError("starting solution violates prescribed batch count")
         batches = self._local_search(start_batches)
-        if (self.prescribed_batch_count is not None and
-                len(batches) != self.prescribed_batch_count):
-            raise ValueError("local search violates prescribed batch count")
         return BatchingSolution(batches=batches)
 
     def _create_start_batches(self) -> list[BatchObject]:
