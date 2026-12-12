@@ -24,7 +24,13 @@ class NoWaiting(Waiting):
 
 
 class OrderCountWaiting(Waiting):
-    """Release the first FCFS batch once ``min_orders`` are present (wait-k)."""
+    """Release the first FCFS batch once ``min_orders`` are present (wait-k).
+
+    Full batches behind it are released too; a batch that is not full stays
+    open behind them, so that it can still grow until it is first. A cart
+    whose bins can mix orders has no order capacity, so there only the first
+    batch is released. Once the input is closed every batch is released.
+    """
 
     algo_name = "OrderCountWaiting"
 
@@ -37,11 +43,21 @@ class OrderCountWaiting(Waiting):
     def _run(self, data: WaitingInput) -> WaitingSolution:
         if not data.candidates:
             return WaitingSolution(action="wait")
-        first = data.candidates[0]
-        count = len(first.job.route.batch.orders)
-        if data.input_closed or count >= self.min_orders:
+        if data.input_closed:
             return WaitingSolution(jobs=data.candidates)
-        return WaitingSolution(jobs=data.candidates, action="wait")
+        cart = data.picker.pick_cart
+        capacity = (cart.n_boxes if cart is not None and not cart.box_can_mix_orders
+                    else None)
+        released = []
+        for index, job in enumerate(data.candidates):
+            count = len(job.job.route.batch.orders)
+            if not ((index == 0 and count >= self.min_orders)
+                    or (capacity is not None and count >= capacity)):
+                break
+            released.append(job)
+        if not released:
+            return WaitingSolution(jobs=data.candidates, action="wait")
+        return WaitingSolution(jobs=tuple(released))
 
 
 class HennWaiting(Waiting):
