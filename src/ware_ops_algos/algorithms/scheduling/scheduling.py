@@ -237,3 +237,34 @@ class EDDThenSPTScheduling(PriorityScheduler):
     algo_name = "EDDThenSPTScheduler"
     def _priority(self, job: Job) -> tuple[float, float]:
         return (job.due_date, job.processing_time)
+
+
+class EDDGiveUpScheduling(Scheduler):
+    """EDD that gives up on jobs it cannot finish on time (Moore and Hodgson).
+
+    The jobs are put in EDD order and assigned to the earliest free picker. While
+    a kept job ends after its due date, the longest kept job up to the first late
+    one leaves the kept list. The jobs given up follow the kept jobs, in EDD
+    order. With no job late this is EDD. Moore and Hodgson's rule minimizes the
+    number of late jobs on one machine; on parallel pickers it is a heuristic.
+    Ties go by the input order, as in EDD.
+    """
+
+    algo_name = "EDDGiveUpScheduler"
+
+    def _schedule(self, jobs: list[Job]) -> list[ScheduledJob]:
+        kept = sorted(jobs, key=lambda job: job.due_date)
+        given_up: list[Job] = []
+        while True:
+            scheduled = earliest_free_assignment(kept, self.resources, self.available_from)
+            first_late = next((index for index, job in enumerate(scheduled)
+                               if job.end_time > job.job.due_date), None)
+            if first_late is None:
+                break
+            longest = max(range(first_late + 1),
+                          key=lambda index: (scheduled[index].job.processing_time, -index))
+            given_up.append(kept.pop(longest))
+        if not given_up:
+            return scheduled
+        given_up.sort(key=lambda job: job.due_date)
+        return earliest_free_assignment(kept + given_up, self.resources, self.available_from)
