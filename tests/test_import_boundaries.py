@@ -13,7 +13,7 @@ def _imports(path: Path):
     package = module if path.name == "__init__.py" else module.rsplit(".", 1)[0]
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     # Imports under ``if TYPE_CHECKING:`` name types for annotations only and
-    # create no runtime dependency (AdmissionInput.tours is a planning TourView).
+    # create no runtime dependency.
     annotation_only = {id(inner) for node in ast.walk(tree)
                        if isinstance(node, ast.If) and isinstance(node.test, ast.Name)
                        and node.test.id == "TYPE_CHECKING"
@@ -42,7 +42,6 @@ def test_all_modules_respect_import_boundaries():
             allowed = {
                 "domain_models": {"domain_models"},
                 "algorithms": {"domain_models", "algorithms"},
-                "planning": {"domain_models", "algorithms", "planning"},
                 "taxonomy": {"domain_models", "algorithms", "taxonomy"},
                 "domain_algo_mapper": {"domain_models", "algorithms",
                                        "domain_algo_mapper"},

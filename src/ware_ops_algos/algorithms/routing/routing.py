@@ -305,56 +305,6 @@ class SShapeRouting(HeuristicRouting):
         return RoutingSolution(algo_name=self.algo_name, route=route)
 
 
-class ReroutableRouting(Routing):
-    """Route an active tour from the cheaper exit of its current aisle."""
-
-    route_class: type[Routing]
-
-    def __init__(self, *args, fixed_depot: bool = True, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fixed_depot = fixed_depot
-
-    def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
-        if self.routing_origin is None:
-            exits = (self.closest_node_to_start,)
-        else:
-            position = (self.routing_origin.edge_destination
-                        or self.routing_origin.position)
-            exits = tuple(dict.fromkeys((
-                (position[0], self.min_aisle_position),
-                (position[0], self.max_aisle_position),
-            )))
-        solutions = []
-        for aisle_exit in exits:
-            router = self.route_class(
-                start_node=self.start_node,
-                end_node=self.end_node,
-                closest_node_to_start=aisle_exit,
-                min_aisle_position=self.min_aisle_position,
-                max_aisle_position=self.max_aisle_position,
-                distance_matrix=self.distance_matrix,
-                predecessor_matrix=self.predecessor_matrix,
-                picker=self.picker,
-                gen_tour=self.gen_tour,
-                gen_item_sequence=self.gen_item_sequence,
-                node_list=self.node_list,
-                node_to_idx=self.node_to_idx,
-                idx_to_node=self.idx_to_node,
-                routing_origin=self.routing_origin,
-                fixed_depot=self.fixed_depot,
-            )
-            solutions.append(router.solve(pick_list))
-        best = min(solutions, key=lambda solution: solution.route.distance)
-        return replace(best, algo_name=self.algo_name)
-
-
-class ReroutableSShapeRouting(ReroutableRouting):
-    """S-shape variant that re-solves the residual tour after admission."""
-
-    algo_name = "ReroutableSShapeRouting"
-    route_class = SShapeRouting
-
-
 class ReturnRouting(HeuristicRouting):
     """Implements Return routing."""
     algo_name = "ReturnRouting"

@@ -2,17 +2,14 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Generic, TypeVar, Optional, Any, NamedTuple, Literal
+from typing import Generic, TypeVar, Optional, Any, NamedTuple, Literal
 import time
 import logging
 
 from ware_ops_algos.domain_models import (
-    LayoutData, Order, PickCart,
+    LayoutData, Order,
     PlannerInformation, Resource,
 )
-
-if TYPE_CHECKING:
-    from ware_ops_algos.planning.models import TourView
 
 I = TypeVar("I")  # input type
 O = TypeVar("O")  # output type
@@ -23,11 +20,6 @@ class AlgorithmSolution:
     execution_time: float = 0.0
     objective_trajectory: list[tuple[float, float]] = field(default_factory=list)
     provenance: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass
-class OrderSplittingSolution(AlgorithmSolution):
-    orders: list[Order] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -214,39 +206,6 @@ class BatchingSolution(AlgorithmSolution):
     batches: list[BatchObject] = field(default_factory=list)
 
 
-@dataclass(frozen=True)
-class AdmissionInput:
-    """Visible orders and the started tours they may join.
-
-    Every tour is a started ``TourView`` with its picker, cart and progress.
-    ``input_closed`` says that no further order will arrive.
-    """
-
-    orders: tuple[WarehouseOrder, ...]
-    tours: tuple[TourView, ...]
-    candidate_order_ids: frozenset[int]
-    considered_pairs: frozenset[tuple[int, int]] = frozenset()
-    input_closed: bool = False
-
-    def __post_init__(self) -> None:
-        for tour in self.tours:
-            if (tour.picker_id is None or tour.pick_cart is None
-                    or tour.progress is None):
-                raise ValueError(f"Tour {tour.tour_id} lacks admission execution facts")
-
-
-@dataclass
-class AdmissionSolution(AlgorithmSolution):
-    """Accepted (tour, order) pairs, the pairs evaluated, and the tours sent back.
-
-    ``return_tour_ids`` are tours that receive no order and are routed back to
-    the depot: a holding tour without orders once the input is closed.
-    """
-
-    assignments: tuple[tuple[int, int], ...] = ()
-    considered_pairs: tuple[tuple[int, int], ...] = ()
-    return_tour_ids: tuple[int, ...] = ()
-
 @dataclass
 class RoutingSolution(AlgorithmSolution):
     route: Route = field(default_factory=Route)
@@ -258,29 +217,8 @@ class CombinedRoutingSolution(AlgorithmSolution):
 
 
 @dataclass
-class ActiveTourRoutingSolution(CombinedRoutingSolution):
-    assignments: tuple[tuple[int, int], ...] = ()
-    considered_pairs: tuple[tuple[int, int], ...] = ()
-
-
-@dataclass
 class SchedulingSolution(AlgorithmSolution):
     jobs: list[ScheduledJob] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class PositioningInput:
-    schedule: SchedulingSolution
-    resources: tuple[Resource, ...]
-    layout: LayoutData
-    current_time: float
-    input_closed: bool
-    occupied_picker_ids: frozenset[int] = frozenset()
-
-
-@dataclass
-class PositioningSolution(SchedulingSolution):
-    """A complete schedule including ordinary empty positioning tours."""
 
 
 @dataclass(frozen=True)

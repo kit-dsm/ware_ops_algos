@@ -8,11 +8,9 @@ from functools import lru_cache
 import pytest
 
 import ware_ops_algos.algorithms as algorithms
-from ware_ops_algos.algorithms.admission import Admission
 from ware_ops_algos.algorithms.algorithm_cards import load_packaged_algo_cards
 from ware_ops_algos.algorithms.batching import Batching
 from ware_ops_algos.algorithms.item_assignment import ItemAssignment
-from ware_ops_algos.algorithms.positioning import Positioning
 from ware_ops_algos.algorithms.routing import Routing
 from ware_ops_algos.algorithms.routing_and_batching import RoutingBatchingAssigning
 from ware_ops_algos.algorithms.scheduling import Scheduler
@@ -20,13 +18,10 @@ from ware_ops_algos.algorithms.waiting import Waiting
 
 
 BASES = {
-    "admission": Admission,
     "batching": Batching,
     "batching_routing": RoutingBatchingAssigning,
     "item_assignment": ItemAssignment,
-    "positioning": Positioning,
     "routing": Routing,
-    "active_tour_routing": Routing,
     "scheduling": Scheduler,
     "waiting": Waiting,
 }

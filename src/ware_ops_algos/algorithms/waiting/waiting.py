@@ -9,8 +9,6 @@ from ware_ops_algos.algorithms.algorithm_interfaces import Algorithm, WaitingInp
 from ware_ops_algos.algorithms.routing.routing import Routing
 from ware_ops_algos.domain_models import ExponentialSingleLineUniformLocationOrderStream
 
-from .analytic_progress.optimal_waiting import solve_optimal_wait
-
 
 class Waiting(Algorithm[WaitingInput, WaitingSolution], ABC):
     """Decide when a scheduled candidate may start."""
@@ -87,43 +85,3 @@ class HennWaiting(Waiting):
             return WaitingSolution(jobs=delayed, action="wait",
                                    reconsider_at=threshold)
         return WaitingSolution(jobs=data.candidates)
-
-
-class AnalyticStochasticWaiting(Waiting):
-    """Causal single-line exponential-arrival policy; no realised future order."""
-
-    algo_name = "AnalyticStochasticWaiting"
-
-    def _run(self, data: WaitingInput) -> WaitingSolution:
-        if not data.candidates:
-            return WaitingSolution(jobs=(), action="wait")
-        job = min(data.candidates, key=lambda item:
-                  (item.start_time, item.picker_id))
-        if data.information is None:
-            raise ValueError("Analytical waiting requires planner information")
-        cart = data.picker.pick_cart
-        if cart is None or cart.n_boxes is None:
-            raise ValueError("Analytical waiting requires a cart with n_boxes")
-        q = cart.n_boxes
-        orders = job.job.route.batch.orders
-        if (data.input_closed or data.deadline_reached
-                or len(orders) >= q):
-            return WaitingSolution(jobs=data.candidates)
-        if len(orders) != q - 1:
-            raise ValueError(
-                "Analytical waiting requires exactly q-1 known orders before the missing order"
-            )
-        if any(len(order.pick_positions) != 1 for order in orders):
-            raise ValueError("Analytical waiting supports one line per order")
-        order_stream = data.information.require(
-            "incoming_orders", ExponentialSingleLineUniformLocationOrderStream
-        )
-        result = solve_optimal_wait(
-            data,
-            mean_interarrival_time=order_stream.mean_interarrival_time_s,
-            remaining_arrivals_after_miss=q - 1,
-        )
-        if result.wait_duration <= 1e-9:
-            return WaitingSolution(jobs=data.candidates)
-        return WaitingSolution(jobs=data.candidates, action="wait",
-                               reconsider_at=data.current_time + result.wait_duration)
