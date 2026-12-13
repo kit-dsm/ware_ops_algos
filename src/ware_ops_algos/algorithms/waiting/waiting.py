@@ -21,27 +21,6 @@ class NoWaiting(Waiting):
         return WaitingSolution(jobs=data.candidates)
 
 
-class OrderCountWaiting(Waiting):
-    """Release the first FCFS batch once ``min_orders`` are present (wait-k)."""
-
-    algo_name = "OrderCountWaiting"
-
-    def __init__(self, min_orders: int):
-        super().__init__()
-        if min_orders < 1:
-            raise ValueError("wait-0 requires an initial empty tour, not OrderCountWaiting")
-        self.min_orders = min_orders
-
-    def _run(self, data: WaitingInput) -> WaitingSolution:
-        if not data.candidates:
-            return WaitingSolution(action="wait")
-        first = data.candidates[0]
-        count = len(first.job.route.batch.orders)
-        if data.input_closed or count >= self.min_orders:
-            return WaitingSolution(jobs=data.candidates)
-        return WaitingSolution(jobs=data.candidates, action="wait")
-
-
 class HennWaiting(Waiting):
     """Henn's release threshold, applied to the first scheduled batch."""
 
