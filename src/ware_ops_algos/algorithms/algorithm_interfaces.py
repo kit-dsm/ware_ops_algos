@@ -1,14 +1,15 @@
 from __future__ import annotations
 from abc import ABC, abstractmethod
-from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from itertools import count
-from typing import Generic, TypeVar, Optional, Any, NamedTuple, Deque
+from typing import Generic, TypeVar, Optional, Any, NamedTuple, Literal
 import time
 import logging
 
-from ware_ops_algos.domain_models import Order, ResolvedOrderPosition, OrderPosition, Resource
+from ware_ops_algos.domain_models import (
+    LayoutData, Order,
+    PlannerInformation, Resource,
+)
 
 I = TypeVar("I")  # input type
 O = TypeVar("O")  # output type
@@ -29,6 +30,10 @@ class PickPosition:
     pick_node: tuple[int, int]
     in_store: int
     article_name: Optional[str] = None,
+
+    def __deepcopy__(self, memo):
+        # Immutable: a deep copy shares it, as it shares a tuple of atoms.
+        return self
 
 
 @dataclass
@@ -74,14 +79,30 @@ class RouteNode(NamedTuple):
     position: tuple[int, int]
     node_type: NodeType
 
+    def __deepcopy__(self, memo):
+        # Immutable: a deep copy shares it, as it shares a tuple of atoms.
+        return self
+
+
+@dataclass(frozen=True)
+class RoutingOrigin:
+    """Observed origin; a picker on an edge must continue to its destination."""
+
+    position: tuple[float, float]
+    edge_destination: tuple[float, float] | None = None
+    distance_to_destination: float = 0.0
+
 @dataclass
 class Route:
     distance: float
+    routing_origin: RoutingOrigin | None = None
     route: Optional[list[tuple[float, float]]] = None
     item_sequence: Optional[list] = None
     batch: Optional[BatchObject] = None
     annotated_route: Optional[list[RouteNode]] = None
     service_time: Optional[float] = None
+    # An exact recorded route can distinguish consecutive picks at one node.
+    pick_sequence: Optional[list[PickPosition]] = None
 
     @property
     def has_sequence(self) -> bool:
@@ -130,6 +151,8 @@ class Job:
     n_picks: int
     route: Optional[Route] = None
     batch: Optional[BatchObject] = None
+    # The planning parameters processing_time was computed with, if known.
+    timed_with: Optional[tuple] = field(default=None, compare=False, repr=False)
 
     @property
     def distance(self) -> float:
@@ -182,6 +205,7 @@ class BatchingState:
 class BatchingSolution(AlgorithmSolution):
     batches: list[BatchObject] = field(default_factory=list)
 
+
 @dataclass
 class RoutingSolution(AlgorithmSolution):
     route: Route = field(default_factory=Route)
@@ -195,6 +219,26 @@ class CombinedRoutingSolution(AlgorithmSolution):
 @dataclass
 class SchedulingSolution(AlgorithmSolution):
     jobs: list[ScheduledJob] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class WaitingInput:
+    candidates: tuple[ScheduledJob, ...]
+    current_time: float
+    input_closed: bool
+    picker: Resource
+    layout: LayoutData
+    information: PlannerInformation | None
+    deadline_reached: bool = False
+
+
+@dataclass
+class WaitingSolution(AlgorithmSolution):
+    """A release decision over scheduled candidates, without state changes."""
+
+    action: Literal["release", "wait"] = "release"
+    jobs: tuple[ScheduledJob, ...] = ()
+    reconsider_at: float | None = None
 
 
 class Algorithm(ABC, Generic[I, O]):

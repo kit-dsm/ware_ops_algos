@@ -1,5 +1,6 @@
 from typing import Optional
 from collections import defaultdict
+from dataclasses import replace
 
 import networkx as nx
 import numpy as np
@@ -9,7 +10,7 @@ from gurobipy import GRB
 from matplotlib import pyplot as plt
 import gurobipy as gp
 
-from ware_ops_algos.algorithms.algorithm_interfaces import Algorithm, RoutingSolution, Route, PickPosition, RouteNode, NodeType, \
+from ware_ops_algos.algorithms.algorithm_interfaces import Algorithm, RoutingSolution, Route, PickPosition, RouteNode, NodeType, RoutingOrigin, \
     CombinedRoutingSolution
 from ware_ops_algos.domain_models import Resource, OrderPosition, Article, StorageLocations
 from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import (
@@ -38,10 +39,12 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
                  idx_to_node: dict = None,
                  distance_matrix: pd.DataFrame | None = None,
                  predecessor_matrix: np.array = None,
+                 routing_origin: RoutingOrigin | None = None,
                  **kwargs):
         super().__init__(**kwargs)
 
-        self.start_node = start_node
+        self.routing_origin = routing_origin
+        self.start_node = routing_origin.position if routing_origin else start_node
         self.end_node = end_node
         self.closest_node_to_start = closest_node_to_start
         self.min_aisle_position = min_aisle_position
@@ -76,6 +79,11 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
 
     def _get_distance(self, source, target) -> float:
         """Fast distance lookup."""
+        if (self.routing_origin and source == self.routing_origin.position and
+                self.routing_origin.edge_destination and source != self.routing_origin.edge_destination):
+            destination = self.routing_origin.edge_destination
+            return (self.routing_origin.distance_to_destination
+                    + self._dist_array[self._node_to_idx[destination], self._node_to_idx[target]])
         return self._dist_array[self._node_to_idx[source], self._node_to_idx[target]]
 
     def reset_parameters(self):
@@ -92,6 +100,17 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
         return {aisle: (aisle, min(ys)) for aisle, ys in aisles.items()}
 
     def _get_route_for_tour(self, source, target, with_last_element: bool = False):
+        if (self.routing_origin and source == self.routing_origin.position and
+                self.routing_origin.edge_destination and source != self.routing_origin.edge_destination):
+            destination = self.routing_origin.edge_destination
+            self.route.append(source)
+            self.annotated_route.append(RouteNode(source, NodeType.ROUTE))
+            if destination != target:
+                self._get_route_for_tour(destination, target, with_last_element)
+            else:
+                self.route.append(destination)
+                self.annotated_route.append(RouteNode(destination, NodeType.ROUTE))
+            return
         source_idx = self.node_to_idx[source]
         target_idx = self.node_to_idx[target]
 
@@ -219,7 +238,6 @@ class HeuristicRouting(Routing, ABC):
             current_aisle_x = current_source[0]
             current_aisle_y = entry_points[current_aisle_x][1]
             end_node = (current_aisle_x, current_aisle_y)
-            node_idx = self.node_to_idx[end_node]
         self._walk_to_target(current_source, end_node, target_is_end_node=True)
 
 
@@ -273,10 +291,16 @@ class SShapeRouting(HeuristicRouting):
             current_source = self._process_aisle(current_source, aisle_min, walking_up)
 
         self._go_to_end_node(current_source)
+        if (self.routing_origin is not None and
+                (not self.annotated_route or self.annotated_route[0].position != self.routing_origin.position)):
+            self.annotated_route.insert(0, RouteNode(self.routing_origin.position, NodeType.ROUTE))
+            if not self.route or self.route[0] != self.routing_origin.position:
+                self.route.insert(0, self.routing_origin.position)
         route = Route(route=self.route,
                       item_sequence=self.item_sequence,
                       distance=self.distance,
-                      annotated_route=self.annotated_route
+                      annotated_route=self.annotated_route,
+                      routing_origin=self.routing_origin,
                       )
         return RoutingSolution(algo_name=self.algo_name, route=route)
 
@@ -526,7 +550,6 @@ class LargestGapRouting(HeuristicRouting):
 
         aisle_max = self._get_max_aisle()
         aisle_list = self._get_aisle_list()
-        aisle_min = self._get_min_aisle()
         max_postion_of_orders_to_list = max(pos.pick_node[1] for pos in self.current_order)
 
         if max_postion_of_orders_to_list <= self.max_aisle_position/2:
@@ -832,6 +855,61 @@ class UShapeRouting(HeuristicRouting):
                 annotated_route=self.annotated_route,
             ),
         )
+
+
+class GivenSequenceRouting(Routing):
+    """Visit the pick positions in a given sequence, by shortest paths.
+
+    ``sequence`` lists (order number, article id, pick node) in the order the
+    positions are to be picked, for example a sequence a WMS recorded. The
+    route goes from the start node over the shortest path to each position in
+    turn, picks it, and returns over the shortest path to the end node. Each
+    position is picked at its own visit: two positions at one node with
+    others between them are two visits.
+    """
+
+    algo_name = "GivenSequenceRouting"
+
+    def __init__(self, *args, sequence: list[tuple[int, int, tuple[float, float]]], **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sequence = list(sequence)
+
+    def _ordered(self, pick_list: list[PickPosition]) -> list[PickPosition]:
+        pending: dict[tuple, list[PickPosition]] = defaultdict(list)
+        for position in pick_list:
+            pending[(position.order_number, position.article_id, position.pick_node)].append(position)
+        ordered = []
+        for key in self.sequence:
+            if not pending.get(key):
+                raise ValueError(f"sequence names {key}, which is not among the pick positions")
+            ordered.append(pending[key].pop(0))
+        leftover = [position for positions in pending.values() for position in positions]
+        if leftover:
+            raise ValueError(f"pick positions missing from the sequence: {leftover}")
+        return ordered
+
+    def _run(self, input_data: list[PickPosition]) -> RoutingSolution:
+        self.reset_parameters()
+        current = self.start_node
+        ordered = self._ordered(list(input_data))
+        for position in ordered:
+            target = position.pick_node
+            if not self.annotated_route and current == target:
+                # Execution starts at route cursor zero and advances to the
+                # first pick. Keep that origin even when the first leg is zero.
+                self.route.append(current)
+                self.annotated_route.append(RouteNode(current, NodeType.ROUTE))
+            self._get_route_for_tour(current, target)
+            self.annotated_route.append(RouteNode(target, NodeType.PICK))
+            self.item_sequence.append(target)
+            self.distance += self._get_distance(current, target)
+            current = target
+        self._get_route_for_tour(current, self.end_node, with_last_element=True)
+        self.distance += self._get_distance(current, self.end_node)
+        route = Route(route=self.route, item_sequence=self.item_sequence,
+                      distance=self.distance, annotated_route=self.annotated_route,
+                      pick_sequence=ordered)
+        return RoutingSolution(algo_name=self.algo_name, route=route)
 
 
 class PickListRouting(HeuristicRouting):
@@ -1255,7 +1333,7 @@ class RatliffRosenthalRouting(Routing):
     Dynamic Programming based approach to solve the picker routing problem in a single-block, parallel-aisle warehouse.
 
     Based on:
-        Katrin Heßler, Stefan Irnich (2024) Exact Solution of the Single-Picker Routing Problem with Scattered Storage.
+        Katrin HeÃŸler, Stefan Irnich (2024) Exact Solution of the Single-Picker Routing Problem with Scattered Storage.
         INFORMS Journal on Computing 36(6):1417-1435.
         https://doi.org/10.1287/ijoc.2023.0075
 
@@ -1306,12 +1384,36 @@ class RatliffRosenthalRouting(Routing):
         self.path = nx.shortest_path(self.state_graph, start_node, end_node, weight='weight', method="bellman-ford")
         self.distance = nx.path_weight(self.state_graph, self.path, weight='weight')
         self.T = self._construct_picker_tour()
+        if self.gen_tour:
+            self._reconstruct_route()
 
         route = Route(route=self.route,
                       item_sequence=self.item_sequence,
                       distance=self.distance,
+                      annotated_route=self.annotated_route if self.gen_tour else None,
                       )
         return RoutingSolution(algo_name=self.algo_name, route=route)
+
+    def _reconstruct_route(self) -> None:
+        """Expand an Euler tour of the DP edges into executable network nodes."""
+        self._get_route_for_tour(self.start_node, self.depot)
+        for source, target in nx.eulerian_circuit(self.T, source=self.depot):
+            self._get_route_for_tour(source, target)
+        self._get_route_for_tour(self.depot, self.end_node, with_last_element=True)
+
+        remaining = defaultdict(list)
+        for position in self.pick_list:
+            remaining[position.pick_node].append(position)
+        annotated = []
+        for node in self.annotated_route:
+            annotated.append(node)
+            for _ in remaining.pop(node.position, []):
+                annotated.append(RouteNode(node.position, NodeType.PICK))
+                if self.gen_item_sequence:
+                    self.item_sequence.append(node.position)
+        if remaining:
+            raise ValueError(f"RR route did not visit pick nodes: {list(remaining)}")
+        self.annotated_route = annotated
 
     def build_state_space(self):
         start_node = (1, ("0", "0", "0C"), "-")
@@ -1489,11 +1591,8 @@ class RatliffRosenthalRouting(Routing):
                     T.add_edge((current_aisle, 0), (current_aisle + 1, 0))
                 continue  # done with this transition
 
-            # Aisle transition — determine pick structure
+            # Aisle transition â€” determine pick structure
             transition_type = aisle_mapping.get(action)
-            aisle_orders = self._get_aisle_orders(current_aisle)
-            pick_positions = sorted([pos.pick_node[1] for pos in aisle_orders])
-
             if transition_type == "one_pass":
                 T.add_edge((current_aisle, 0), (current_aisle, self.n_pick_locations + 1))
 
@@ -1558,13 +1657,13 @@ class RatliffRosenthalRouting(Routing):
                 picked_items.extend(sorted_orders)
 
             elif transition_type == "top" and isinstance(action_node, int):
-                # Top-down: high y → low y
+                # Top-down: high y â†’ low y
                 picked_items.extend(sorted(
                     [o for o in aisle_orders if o.pick_node[1] >= action_node],
                     key=lambda o: o.pick_node[1], reverse=True))
 
             elif transition_type == "bottom" and isinstance(action_node, int):
-                # Bottom-up: low y → high y
+                # Bottom-up: low y â†’ high y
                 if aisle == 3:
                     print()
                 picked_items.extend(sorted(
@@ -1620,7 +1719,7 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
     parallel-aisle warehouse with scattered storage.
 
     Based on:
-        Katrin Heßler, Stefan Irnich (2024) Exact Solution of the Single-Picker Routing Problem with Scattered Storage.
+        Katrin HeÃŸler, Stefan Irnich (2024) Exact Solution of the Single-Picker Routing Problem with Scattered Storage.
         INFORMS Journal on Computing 36(6):1417-1435.
         https://doi.org/10.1287/ijoc.2023.0075
     """

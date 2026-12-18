@@ -46,3 +46,11 @@ configurations:
   - name: ClosestDepotMaxSharedArticlesSeedBatching
     base: SeedBatching
     configuration: {seed_criterion: CLOSEST_TO_DEPOT, similarity_measure: SHARED_ARTICLES}
+
+  # ---- CASIM configured components ----
+  - name: SAVSchedulerSShape
+    base: SAVScheduler
+    configuration: {routing_class: SShape}
+  - name: SAVSchedulerLargestGap
+    base: SAVScheduler
+    configuration: {routing_class: LargestGap}

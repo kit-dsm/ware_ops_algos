@@ -1,12 +1,26 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Any
 import yaml
 
 from .base_domain import BaseWarehouseDomain
 from .base_domain_object import BaseDomainObject
+
+
+def information_card_section(raw: dict | None) -> dict[str, Any]:
+    """Flatten named information objects without mixing their features."""
+    if raw is None:
+        return {"type": None, "features": {}}
+    features = {}
+    for obj in raw["objects"]:
+        for feature in obj["features"]:
+            key = f'{obj["name"]}.{feature["name"]}'
+            if key in features:
+                raise ValueError(f"Duplicate information feature: {key}")
+            features[key] = feature.get("value", True)
+    return {"type": raw["type"], "features": features}
 
 
 @dataclass
@@ -21,6 +35,9 @@ class DataCard:
     storage: dict[str, Any]
     warehouse_info: dict[str, Any]
     sources: Optional[dict[str, Any]] = None
+    information: dict[str, Any] = field(default_factory=lambda: {"type": None, "features": {}})
+    decision_features: dict[str, Any] = field(
+        default_factory=lambda: {"type": "decision", "features": {"incumbent": False}})
 
 
 def _section(obj: BaseDomainObject) -> dict[str, Any]:
@@ -61,6 +78,7 @@ def load_and_flatten_data_card(card_path: str | Path) -> DataCard:
         resources=section(raw.get("resources", {})),
         storage=section(raw.get("storage", {})),
         warehouse_info=section(raw.get("warehouse_info", {})),
+        information=information_card_section(raw.get("information")),
     )
 
 def datacard_from_instance(domain: BaseWarehouseDomain,
@@ -90,7 +108,8 @@ def datacard_from_instance(domain: BaseWarehouseDomain,
         resources=_section(domain.resources),
         storage=_section(domain.storage),
         warehouse_info=_section(domain.warehouse_info),
-        sources=sources
+        sources=sources,
+        information=_section(domain.information) if domain.information else {"type": None, "features": {}},
     )
 
 def validate_against_card(domain: BaseWarehouseDomain, card: DataCard) -> tuple[bool, list[str]]:
@@ -111,6 +130,18 @@ def validate_against_card(domain: BaseWarehouseDomain, card: DataCard) -> tuple[
     check("orders", domain.orders, card.orders)
     check("resources", domain.resources, card.resources)
     check("storage", domain.storage, card.storage)
+    if card.warehouse_info.get("features"):
+        if domain.warehouse_info is None:
+            errors.append("warehouse_info required but missing")
+        else:
+            check("warehouse_info", domain.warehouse_info, card.warehouse_info)
+    if card.information.get("features"):
+        if domain.information is None:
+            errors.append("planner information required but missing")
+        else:
+            for name, representation in card.information["features"].items():
+                if domain.information.get_features().get(name) != representation:
+                    errors.append(f"information.{name} requires {representation}")
     return (len(errors) == 0, errors)
 
 
