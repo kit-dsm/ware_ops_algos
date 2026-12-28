@@ -17,3 +17,10 @@ def test_a_tour_takes_the_time_of_the_picker_who_does_it():
     jobs = build_jobs([_route(1, [(1, 1)]), _route(2, [(1, 1)])], pickers, release_time=0)
     schedule = EDDScheduling(pickers).solve(jobs).jobs
     assert {entry.picker_id: entry.end_time for entry in schedule} == {0: 10 + 1, 1: 20 + 10}
+
+
+def test_picks_take_time_without_an_item_sequence():
+    pickers = Resources(ResourceType.HUMAN, [FAST])
+    job, = build_jobs([_route(1, [])], pickers, release_time=0)
+    assert job.n_picks == 1
+    assert job.processing_time == 10 + 1

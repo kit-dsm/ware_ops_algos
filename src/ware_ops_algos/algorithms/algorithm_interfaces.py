@@ -99,9 +99,12 @@ class Route:
     #         raise ValueError("Route was not constructed with sequence information.")
     #     return [n.position for n in self.annotated_route if n.node_type == NodeType.PICK]
 
-    # @property
-    # def n_picks(self):
-    #     return len(self.item_sequence)
+    @property
+    def n_picks(self) -> int:
+        """The picks of the tour. Some routers return only the distance and no sequence."""
+        if self.item_sequence:
+            return len(self.item_sequence)
+        return len(self.batch.pick_positions) if self.batch else 0
 
     @property
     def earliest_due_date(self) -> float:
