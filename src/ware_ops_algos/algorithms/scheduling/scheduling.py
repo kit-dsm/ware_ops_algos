@@ -1,5 +1,6 @@
 import heapq
 from abc import abstractmethod
+from dataclasses import replace
 from typing import Callable
 
 from ware_ops_algos.algorithms import Algorithm
@@ -53,6 +54,8 @@ def earliest_free_assignment(
         avail, ridx, picker = heapq.heappop(heap)
         start = max(job.release_time, avail)
         start += picker.tour_setup_time
+        # The job was timed with the first picker; this one may be faster or slower.
+        job = replace(job, processing_time=_processing_time(job.route, picker))
         end = start + job.processing_time
         scheduled.append(ScheduledJob(
             job=job,
