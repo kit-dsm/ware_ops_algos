@@ -11,9 +11,10 @@ Results computed with earlier versions can change.
 
 - Return routing walked back and forth in some aisles. It now enters and leaves every aisle
   at the front.
-- Midpoint routing rounded the middle of the aisle, picked a location exactly in the middle
-  from the rear, and turned around at the front if nothing was picked in the rear half. It now
-  picks the middle from the front and always walks through the first and the last aisle.
+- Midpoint routing rounded the middle of the aisle, assumed that aisles start at position 0,
+  picked a location exactly in the middle from the rear, and turned around at the front if
+  nothing was picked in the rear half. It now picks the middle from the front and always walks
+  through the first and the last aisle.
 - Largest Gap routing compared location numbers instead of distances.
 - Ratliff/Rosenthal routing ignored the distance between locations when it skipped a gap, so
   the tour could be longer than necessary.

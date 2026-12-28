@@ -352,7 +352,7 @@ class MidpointRouting(HeuristicRouting):
         self.current_order = list(pick_list)
 
         current_source = self._walk_to_target(self.start_node, self.closest_node_to_start)
-        mid_point = self.max_aisle_position / 2  # Define the midpoint of the warehouse
+        mid_point = (self.min_aisle_position + self.max_aisle_position) / 2
 
         orders_lower_half, orders_upper_half = self.split_orders_by_pickzone(self.current_order, mid_point)
 
