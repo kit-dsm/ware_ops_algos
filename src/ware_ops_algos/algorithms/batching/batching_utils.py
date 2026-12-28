@@ -113,7 +113,7 @@ class CapacityChecker:
             elif dim_type == DimensionType.WEIGHT:
                 for pos in order.pick_positions:
                     article_id = pos.article_id
-                    quantity = pos.amount
+                    quantity = pos.in_store
                     article_dims = self.article_dimensions[article_id]
                     dim_idx = self._get_article_dim_index(d)
                     consumption[d] += quantity * article_dims[dim_idx]
