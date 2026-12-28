@@ -102,10 +102,39 @@ def test_return_routing_does_not_walk_back_and_forth_in_the_last_aisle():
     assert route.item_sequence == nodes
 
 
-def test_midpoint_routing_picks_before_the_middle_from_the_front():
-    # The aisle is 5 long, so location 2 is 2 from the front and 3 from the rear.
-    route = Warehouse(3, 4).route(MidpointRouting, [(1, 1), (2, 2), (3, 1)])
-    assert route.distance == 2 * (1 + 2) + 2 * (1 + 2 + 1)
+@pytest.mark.parametrize("seed", range(60))
+def test_midpoint_routing_walks_through_the_first_and_the_last_aisle(seed):
+    warehouse, nodes = _instance(seed)
+    aisles = {}
+    for aisle, y in nodes:
+        aisles.setdefault(aisle, []).append(y)
+    rear = warehouse.arguments["max_aisle_position"]
+    first, *between, last = sorted(aisles) if len(aisles) > 1 else (*aisles, *aisles)
+    distance = 2 * warehouse.distance(START, (last, 0))
+    if first == last:
+        distance += 2 * warehouse.distance((last, 0), (last, max(aisles[last])))
+    else:
+        distance += 2 * warehouse.distance((first, 0), (first, rear))
+    for aisle in between:
+        front = [y for y in aisles[aisle] if y <= rear / 2]
+        back = [y for y in aisles[aisle] if y > rear / 2]
+        distance += 2 * warehouse.distance((aisle, 0), (aisle, max(front, default=0)))
+        distance += 2 * warehouse.distance((aisle, rear), (aisle, min(back, default=rear)))
+    assert warehouse.route(MidpointRouting, nodes).distance == pytest.approx(distance)
+
+
+@pytest.mark.parametrize(("n_locations", "y"), [(4, 2), (5, 3)])
+def test_midpoint_routing_picks_up_to_the_middle_from_the_front(n_locations, y):
+    # Location 2 of 4 is just before the middle, location 3 of 5 is exactly in the middle.
+    # With (2, 1) in the same aisle, picking y from the rear would be longer.
+    nodes = [(1, 1), (2, 1), (2, y), (3, 1)]
+    route = Warehouse(3, n_locations).route(MidpointRouting, nodes)
+    assert route.distance == 2 * (1 + 2) + 2 * (n_locations + 1) + 2 * y
+
+
+def test_midpoint_routing_walks_through_two_aisles_without_picks_in_the_rear_half():
+    route = Warehouse(2, 4).route(MidpointRouting, [(1, 1), (2, 1)])
+    assert route.distance == 2 * (1 + 1) + 2 * 5
 
 
 def test_largest_gap_compares_distances_and_not_positions():

@@ -359,7 +359,8 @@ class MidpointRouting(HeuristicRouting):
         if orders_upper_half:
             min_aisle_upper_part = min(pos.pick_node[0] for pos in orders_upper_half)
         else:
-            min_aisle_upper_part = -99
+            # The first aisle is walked through even if nothing is picked in the upper half.
+            min_aisle_upper_part = float("inf")
 
         if orders_lower_half:
             max_aisle_lower_part = max(pos.pick_node[0] for pos in orders_lower_half)
@@ -398,14 +399,14 @@ class MidpointRouting(HeuristicRouting):
         return RoutingSolution(algo_name=self.algo_name, route=route)
 
     @staticmethod
-    def split_orders_by_pickzone(resolved_positions, mid_point: int) -> tuple[list[PickPosition], list[PickPosition]]:
+    def split_orders_by_pickzone(resolved_positions, mid_point: float) -> tuple[list[PickPosition], list[PickPosition]]:
 
         lower_half = []
         upper_half = []
 
         for pos in resolved_positions:
             x, y = pos.pick_node
-            if y < mid_point:
+            if y <= mid_point:
                 lower_half.append(pos)
             else:
                 upper_half.append(pos)
