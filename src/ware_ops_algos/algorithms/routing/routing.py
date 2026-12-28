@@ -304,11 +304,14 @@ class ReturnRouting(HeuristicRouting):
         self.current_order = list(pick_list)
 
         current_source = self._walk_to_target(self.start_node, self.closest_node_to_start)
-        walking_up = True
+        front = current_source[1]
 
-        while self.current_order:
-            aisle_min = self._get_min_aisle()
-            current_source = self._process_aisle(current_source, aisle_min, walking_up)
+        # Every aisle is entered and left at the front.
+        for aisle in self._get_aisle_list():
+            current_source = self._walk_to_target(current_source, (aisle, front))
+            for y in self._get_sorted_y_values_for_current_aisle(current_source, front == self.min_aisle_position):
+                current_source = self._walk_to_target(current_source, (aisle, y), target_is_pick_node=True)
+            current_source = self._walk_to_target(current_source, (aisle, front))
 
         self._go_to_end_node(current_source)
 
@@ -349,14 +352,15 @@ class MidpointRouting(HeuristicRouting):
         self.current_order = list(pick_list)
 
         current_source = self._walk_to_target(self.start_node, self.closest_node_to_start)
-        mid_point = round(self.max_aisle_position/2)  # Define the midpoint of the warehouse
+        mid_point = self.max_aisle_position / 2  # Define the midpoint of the warehouse
 
         orders_lower_half, orders_upper_half = self.split_orders_by_pickzone(self.current_order, mid_point)
 
         if orders_upper_half:
             min_aisle_upper_part = min(pos.pick_node[0] for pos in orders_upper_half)
         else:
-            min_aisle_upper_part = -99
+            # The first aisle is walked through even if nothing is picked in the upper half.
+            min_aisle_upper_part = float("inf")
 
         if orders_lower_half:
             max_aisle_lower_part = max(pos.pick_node[0] for pos in orders_lower_half)
@@ -395,14 +399,14 @@ class MidpointRouting(HeuristicRouting):
         return RoutingSolution(algo_name=self.algo_name, route=route)
 
     @staticmethod
-    def split_orders_by_pickzone(resolved_positions, mid_point: int) -> tuple[list[PickPosition], list[PickPosition]]:
+    def split_orders_by_pickzone(resolved_positions, mid_point: float) -> tuple[list[PickPosition], list[PickPosition]]:
 
         lower_half = []
         upper_half = []
 
         for pos in resolved_positions:
             x, y = pos.pick_node
-            if y < mid_point:
+            if y <= mid_point:
                 lower_half.append(pos)
             else:
                 upper_half.append(pos)
@@ -547,7 +551,7 @@ class LargestGapRouting(HeuristicRouting):
             if aisle_max == next_aisle:
                 current_source = self._walk_to_target_and_pick(current_source, target_y_values, True)
             else:
-                pos_largest_gap = self._get_largest_gap_pos_inside_aisle(target_y_values)
+                pos_largest_gap = self._get_largest_gap_pos_inside_aisle(next_aisle, target_y_values)
                 current_source = self._walk_to_target_and_pick(current_source, target_y_values[:pos_largest_gap],False)
 
         while self.current_order:
@@ -569,7 +573,7 @@ class LargestGapRouting(HeuristicRouting):
                       )
         return RoutingSolution(algo_name=self.algo_name, route=route)
 
-    def _get_largest_gap_pos_inside_aisle(self, y_values: list) -> int:
+    def _get_largest_gap_pos_inside_aisle(self, aisle: int, y_values: list) -> int:
         """
         Determines the largest gap between pick locations in a given aisle.
 
@@ -577,13 +581,12 @@ class LargestGapRouting(HeuristicRouting):
 
         Returns the position of the largest gap and its size.
         """
-        gaps = [min(y_values) - 1]
-        gaps.extend([(y_values[i + 1] - y_values[i]) for i in range(0, len(y_values) - 1)])
-        gaps.append(self.max_aisle_position - max(y_values))
+        stops = [self.min_aisle_position, *y_values, self.max_aisle_position]
+        gaps = [self._get_distance((aisle, a), (aisle, b)) for a, b in zip(stops, stops[1:])]
 
-        pos_largest_gap = gaps.index(max(gaps))
-
-        return pos_largest_gap
+        # The gap at the front only if it is larger than every other one.
+        behind = max(gaps[1:])
+        return 0 if gaps[0] > behind else gaps.index(behind, 1)
 
 
 class NearestNeighbourhoodRouting(HeuristicRouting):
@@ -1388,7 +1391,7 @@ class RatliffRosenthalRouting(Routing):
                 lg = max(node) - min(node)
             else:
                 lg, node = self.largest_gap(order_subset)
-            cost = self.gap(lg)
+            cost = self.gap(lg * self.dist_pick_locations)
         return cost, node
 
     def _add_first_aisle_transitions(self):

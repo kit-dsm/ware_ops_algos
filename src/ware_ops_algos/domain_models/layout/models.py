@@ -32,7 +32,7 @@ class LayoutParameters:
     dist_cross_aisle: Optional[float] = None
     end_location: Optional[tuple[int, int]] = None
     start_connection_point: Optional[tuple[int, int]] = None
-    end_connection_point: Optional[tuple[int, int]] = None,
+    end_connection_point: Optional[tuple[int, int]] = None
     depot_location: Optional[str] = None
 
 

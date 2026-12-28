@@ -1,0 +1,26 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new minor version
+(0.x) may change the interface and a new patch version (0.x.y) only corrects errors.
+
+## Unreleased
+
+Results computed with earlier versions can change.
+
+### Fixed
+
+- Return routing walked back and forth in some aisles. It now enters and leaves every aisle
+  at the front.
+- Midpoint routing rounded the middle of the aisle, picked a location exactly in the middle
+  from the rear, and turned around at the front if nothing was picked in the rear half. It now
+  picks the middle from the front and always walks through the first and the last aisle.
+- Largest Gap routing compared location numbers instead of distances.
+- Ratliff/Rosenthal routing ignored the distance between locations when it skipped a gap, so
+  the tour could be longer than necessary.
+- A tour is timed with the speed and pick time of the picker who does it. Before, all tours
+  took the times of the first picker.
+- Tours of routers that return no item sequence had a pick time of 0.
+- An article taken from several locations was counted several times against the weight of the cart.
+- A piece larger than a box is no longer accepted.
+- Three algorithm cards named classes that do not exist.
+- `LayoutParameters.end_connection_point` was `(None,)` instead of `None` by default.

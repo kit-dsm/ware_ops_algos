@@ -8,6 +8,7 @@ class CapacityChecker:
     def __init__(self, pick_cart: PickCart, articles: Articles):
         self.pick_cart = pick_cart
         self._order_consumption_cache: dict[int, list[float]] = {}
+        self._pieces_fit_cache: dict[int, bool] = {}
 
         # Only load article dimensions if needed (non-ITEMS/ORDERLINES dimensions)
         if any(dim not in [DimensionType.ITEMS, DimensionType.ORDERLINES]
@@ -70,7 +71,18 @@ class CapacityChecker:
     def can_add_order(self, current_batch: list[WarehouseOrder], new_order: WarehouseOrder) -> bool:
         return self.orders_fit(current_batch + [new_order])
 
+    def _pieces_fit(self, order: WarehouseOrder) -> bool:
+        """An order may fill several boxes, but every single piece has to fit into one."""
+        if order.order_id not in self._pieces_fit_cache:
+            self._pieces_fit_cache[order.order_id] = all(
+                need <= capacity for position in order.pick_positions
+                for need, capacity in zip(self.get_item_consumption(position.article_id, 1),
+                                          self.pick_cart.capacities))
+        return self._pieces_fit_cache[order.order_id]
+
     def orders_fit(self, orders: list[WarehouseOrder]) -> bool:
+        if not all(map(self._pieces_fit, orders)):
+            return False
         if self.pick_cart.box_can_mix_orders:
             consumption = self._compute_consumption(orders)
             total_capacity = [
@@ -113,7 +125,7 @@ class CapacityChecker:
             elif dim_type == DimensionType.WEIGHT:
                 for pos in order.pick_positions:
                     article_id = pos.article_id
-                    quantity = pos.amount
+                    quantity = pos.in_store
                     article_dims = self.article_dimensions[article_id]
                     dim_idx = self._get_article_dim_index(d)
                     consumption[d] += quantity * article_dims[dim_idx]

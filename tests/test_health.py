@@ -1,3 +1,7 @@
+import importlib
+import pkgutil
+
+import ware_ops_algos.algorithms as algorithms
 from ware_ops_algos.algorithms import GreedyItemAssignment
 from ware_ops_algos.algorithms.algorithm_cards import load_packaged_algo_cards
 from ware_ops_algos.domain_models import (
@@ -44,3 +48,12 @@ def test_greedy_assignment_resolves_a_physical_pick_node():
     solution = GreedyItemAssignment(storage).solve(orders.orders)
 
     assert solution.resolved_orders[0].pick_positions[0].pick_node == (2, 4)
+
+
+def test_every_algorithm_card_names_an_existing_class():
+    names = set()
+    for module in pkgutil.walk_packages(algorithms.__path__, algorithms.__name__ + "."):
+        names |= set(vars(importlib.import_module(module.name)))
+    unknown = {card.algo_name: card.implementation["class_name"] for card in load_packaged_algo_cards()
+               if card.implementation["class_name"] not in names}
+    assert not unknown

@@ -1,5 +1,6 @@
 import heapq
 from abc import abstractmethod
+from dataclasses import replace
 from typing import Callable
 
 from ware_ops_algos.algorithms import Algorithm
@@ -17,8 +18,7 @@ def _processing_time(route: Route, picker: Resource) -> float:
         raise ValueError(f"Resource {picker.id} needs a positive 'speed'.")
     if picker.time_per_pick is None:
         raise ValueError(f"Resource {picker.id} needs 'time_per_pick'.")
-    # setup = picker.tour_setup_time
-    return (route.distance / picker.speed) + picker.time_per_pick * len(route.item_sequence) #+ setup
+    return (route.distance / picker.speed) + picker.time_per_pick * route.n_picks
 
 def build_jobs(
     routes: list[Route],
@@ -33,7 +33,7 @@ def build_jobs(
             processing_time=_processing_time(route, ref_picker),
             release_time=route.arrival_time if release_time is None else release_time,
             due_date=route.earliest_due_date,
-            n_picks=len(route.item_sequence)
+            n_picks=route.n_picks,
         )
         for i, route in enumerate(routes)
     ]
@@ -53,6 +53,8 @@ def earliest_free_assignment(
         avail, ridx, picker = heapq.heappop(heap)
         start = max(job.release_time, avail)
         start += picker.tour_setup_time
+        # The job was timed with the first picker; this one may be faster or slower.
+        job = replace(job, processing_time=_processing_time(job.route, picker))
         end = start + job.processing_time
         scheduled.append(ScheduledJob(
             job=job,
