@@ -36,6 +36,6 @@ requirements:
 objective: Distance
 
 implementation:
-  class_name: CombinedBatchingRoutingAssigning
+  class_name: ExactCombinedBatchingRouting
   solver: Gurobi
   type: exact

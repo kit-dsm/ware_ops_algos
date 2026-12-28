@@ -44,3 +44,17 @@ def test_greedy_assignment_resolves_a_physical_pick_node():
     solution = GreedyItemAssignment(storage).solve(orders.orders)
 
     assert solution.resolved_orders[0].pick_positions[0].pick_node == (2, 4)
+
+
+def test_assignment_cards_name_existing_implementations():
+    from ware_ops_algos import algorithms
+
+    cards = {card.algo_name: card for card in load_packaged_algo_cards()}
+    expected = {
+        "NNIA": algorithms.NearestNeighborItemAssignment,
+        "SinglePosIA": algorithms.SinglePositionItemAssignment,
+        "CombinedBatchingRoutingAssigning": algorithms.ExactCombinedBatchingRouting,
+    }
+    for algo_name, implementation in expected.items():
+        class_name = cards[algo_name].implementation["class_name"]
+        assert getattr(algorithms, class_name, None) is implementation, algo_name
