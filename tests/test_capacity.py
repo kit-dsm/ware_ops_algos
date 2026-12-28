@@ -25,3 +25,10 @@ def test_an_article_from_two_locations_is_weighed_once():
     resolved = GreedyItemAssignment(storage).solve([order]).resolved_orders
     assert [pick.in_store for pick in resolved[0].pick_positions] == [4, 4]
     assert _checker().orders_fit(resolved)
+
+
+@pytest.mark.parametrize("box_can_mix_orders", [True, False])
+@pytest.mark.parametrize(("article_id", "amount", "fits"), [(1, 1, False), (3, 2, True)])
+def test_a_piece_has_to_fit_into_one_box(box_can_mix_orders, article_id, amount, fits):
+    pick = PickPosition(order_number=1, article_id=article_id, amount=amount, pick_node=(1, 1), in_store=amount)
+    assert _checker(box_can_mix_orders).orders_fit([WarehouseOrder(1, pick_positions=(pick,))]) == fits
