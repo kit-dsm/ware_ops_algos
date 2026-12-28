@@ -15,7 +15,8 @@ Results computed with earlier versions can change.
   picked a location exactly in the middle from the rear, and turned around at the front if
   nothing was picked in the rear half. It now picks the middle from the front and always walks
   through the first and the last aisle.
-- Largest Gap routing compared location numbers instead of distances.
+- Largest Gap routing compared location numbers instead of distances and assumed that aisles
+  start at position 0.
 - Ratliff/Rosenthal routing ignored the distance between locations when it skipped a gap, so
   the tour could be longer than necessary.
 - A tour is timed with the speed and pick time of the picker who does it. Before, all tours

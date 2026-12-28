@@ -533,7 +533,7 @@ class LargestGapRouting(HeuristicRouting):
         aisle_min = self._get_min_aisle()
         max_postion_of_orders_to_list = max(pos.pick_node[1] for pos in self.current_order)
 
-        if max_postion_of_orders_to_list <= self.max_aisle_position/2:
+        if max_postion_of_orders_to_list <= (self.min_aisle_position + self.max_aisle_position) / 2:
             aisle_list = aisle_list
         elif len(aisle_list) >= 2:
             # if there are at least two aisles, we do not need to walk to the first aisle

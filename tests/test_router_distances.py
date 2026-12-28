@@ -145,7 +145,7 @@ def test_largest_gap_compares_distances_and_not_positions():
     assert route.distance == around + 2 * 2
 
 
-@pytest.mark.parametrize("router", [ReturnRouting, MidpointRouting])
+@pytest.mark.parametrize("router", [ReturnRouting, MidpointRouting, LargestGapRouting])
 @pytest.mark.parametrize("seed", range(20))
 def test_aisles_do_not_have_to_start_at_0(router, seed):
     warehouse, nodes = _instance(seed)
