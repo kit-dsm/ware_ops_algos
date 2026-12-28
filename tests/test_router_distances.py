@@ -143,3 +143,25 @@ def test_largest_gap_compares_distances_and_not_positions():
     route = warehouse.route(LargestGapRouting, [(1, 1), (2, 1), (2, 3), (3, 1)])
     around = 2 * (1 + 2 + 3.5)
     assert route.distance == around + 2 * 2
+
+
+@pytest.mark.parametrize("router", [ReturnRouting, MidpointRouting])
+@pytest.mark.parametrize("seed", range(20))
+def test_aisles_do_not_have_to_start_at_0(router, seed):
+    warehouse, nodes = _instance(seed)
+    distance = warehouse.route(router, nodes).distance
+
+    def move(node):
+        return node[0], node[1] + 10
+
+    arguments = warehouse.arguments
+    matrix = arguments["distance_matrix"]
+    matrix.index = matrix.columns = pd.MultiIndex.from_tuples(map(move, matrix.index))
+    for name in ("start_node", "end_node", "closest_node_to_start"):
+        arguments[name] = move(arguments[name])
+    for name in ("min_aisle_position", "max_aisle_position"):
+        arguments[name] += 10
+    arguments["node_list"] = list(map(move, arguments["node_list"]))
+    arguments["node_to_idx"] = {move(node): i for node, i in arguments["node_to_idx"].items()}
+    arguments["idx_to_node"] = dict(enumerate(arguments["node_list"]))
+    assert warehouse.route(router, map(move, nodes)).distance == pytest.approx(distance)
