@@ -3,64 +3,14 @@
 import random
 from itertools import permutations
 
-import networkx as nx
-import numpy as np
 import pandas as pd
 import pytest
+from example_warehouse import START, Warehouse
 
 from ware_ops_algos.algorithms import (
-    LargestGapRouting, MidpointRouting, PickPosition, RatliffRosenthalRouting, ReturnRouting,
+    LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting, RatliffRosenthalRouting,
+    ReturnRouting, SShapeRouting,
 )
-from ware_ops_algos.domain_models import Resource
-
-START = (1, -1)
-
-
-class Warehouse:
-    """Parallel aisles with a cross aisle at the front (0) and at the rear."""
-
-    def __init__(self, n_aisles, n_locations, dist_aisle=1, dist_pick_locations=1):
-        rear = n_locations + 1
-        graph = nx.Graph()
-        graph.add_edge(START, (1, 0), weight=1)
-        for aisle in range(1, n_aisles + 1):
-            for y in range(rear):
-                graph.add_edge((aisle, y), (aisle, y + 1),
-                               weight=1 if y in (0, n_locations) else dist_pick_locations)
-            if aisle < n_aisles:
-                for y in (0, rear):
-                    graph.add_edge((aisle, y), (aisle + 1, y), weight=dist_aisle)
-        nodes = list(graph.nodes)
-        matrix = pd.DataFrame(nx.floyd_warshall_numpy(graph, nodelist=nodes))
-        matrix.index = matrix.columns = pd.MultiIndex.from_tuples(nodes)
-        index = {node: i for i, node in enumerate(nodes)}
-        predecessors, _ = nx.floyd_warshall_predecessor_and_distance(graph)
-        predecessor_matrix = np.full((len(nodes), len(nodes)), -1)
-        for source, row in predecessors.items():
-            for target, node in row.items():
-                predecessor_matrix[index[source], index[target]] = index[node]
-
-        self.locations = [(a, y) for a in range(1, n_aisles + 1) for y in range(1, rear)]
-        self.arguments = dict(
-            start_node=START, end_node=START, closest_node_to_start=(1, 0),
-            min_aisle_position=0, max_aisle_position=rear, distance_matrix=matrix,
-            predecessor_matrix=predecessor_matrix, node_list=nodes, node_to_idx=index,
-            idx_to_node=dict(enumerate(nodes)), picker=[Resource(id=0)],
-        )
-        self.aisles = dict(
-            n_aisles=n_aisles, n_pick_locations=n_locations, dist_aisle=dist_aisle,
-            dist_pick_locations=dist_pick_locations, dist_aisle_location=1, dist_start=1, dist_end=1,
-        )
-        self._distance = matrix.values, index
-
-    def distance(self, a, b):
-        values, index = self._distance
-        return values[index[a], index[b]]
-
-    def route(self, router, nodes, **arguments):
-        picks = [PickPosition(order_number=1, article_id=i, amount=1, pick_node=node, in_store=1)
-                 for i, node in enumerate(nodes)]
-        return router(**self.arguments, **arguments).solve(picks).route
 
 
 def _instance(seed):
@@ -185,3 +135,35 @@ def test_aisles_do_not_have_to_start_at_0(router, seed):
     arguments["node_to_idx"] = {move(node): i for node, i in arguments["node_to_idx"].items()}
     arguments["idx_to_node"] = dict(enumerate(arguments["node_list"]))
     assert warehouse.route(router, map(move, nodes)).distance == pytest.approx(distance)
+
+
+HEURISTICS = [SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighbourhoodRouting]
+
+
+@pytest.mark.parametrize("router", HEURISTICS)
+@pytest.mark.parametrize("start_aisle", [1, 3, 4])
+def test_one_aisle_with_picks_is_left_where_it_was_entered(router, start_aisle):
+    warehouse = Warehouse(4, 10, start_aisle=start_aisle)
+    route = warehouse.route(router, [(3, 2), (3, 9)], gen_tour=True)
+    assert route.distance == 2 * (1 + abs(3 - start_aisle) + 9)
+    assert max(y for _, y in route.route) == 9
+
+
+def test_largest_gap_turns_around_if_nothing_is_picked_in_the_rear_half():
+    # The pick at 3 of 5 is exactly in the middle.
+    route = Warehouse(4, 5).route(LargestGapRouting, [(1, 2), (2, 3), (4, 2)], gen_tour=True)
+    assert route.distance == 2 * (1 + 3) + 2 * (2 + 3 + 2)
+    assert max(y for _, y in route.route) == 3
+
+
+@pytest.mark.parametrize(("router", "distance"), [
+    (SShapeRouting, 2 + 2 + 11 + 1 + 11 + 2 + 2 * 9 + 1),  # 3 to 1, up, down, to 4 and back
+    (ReturnRouting, 2 + 2 * 3 + 2 * (9 + 2 + 9)),
+    (MidpointRouting, 2 + 1 + 2 * 2 + 2 + 11 + 3 + 11 + 2),  # 3 to 2, to 4, up, to 1, down, to 3
+    (LargestGapRouting, 2 + 1 + 2 * 2 + 2 + 11 + 3 + 11 + 2),
+])
+def test_start_point_not_at_the_first_aisle(router, distance):
+    warehouse = Warehouse(4, 10, start_aisle=3)
+    route = warehouse.route(router, [(1, 9), (2, 2), (4, 9)], gen_tour=True)
+    assert route.route[0] == route.route[-1] == (3, -1)
+    assert route.distance == distance

@@ -1,5 +1,5 @@
-Extending the algorithms
-========================
+Your own algorithm
+==================
 
 The extension example subclasses ``PriorityBatching`` and implements its order
 priority without modifying the package. It reuses the manually constructed
