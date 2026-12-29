@@ -1,7 +1,9 @@
 algo_name: SinglePosIA
 problem_type: item_assignment
 description: >
-  ...
+  Uses every storage location of the article with the fewest locations as an anchor and selects
+  the locations closest to it for all articles of the order. The selection with the shortest tour
+  is kept, where a routing algorithm determines the tour.
 
 requirements:
   layout:

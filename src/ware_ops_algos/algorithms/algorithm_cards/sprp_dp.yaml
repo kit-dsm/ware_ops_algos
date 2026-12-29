@@ -1,8 +1,8 @@
 algo_name: RatliffRosenthal
 problem_type: routing
 description: >
-  Dynamic programming approach for the single-picker routing
-    problem in single-block parallel-aisle warehouses.
+  Determines a shortest tour in a warehouse with one block by dynamic programming. The aisles are
+  considered from left to right, and only the shortest partial tour of each state is kept.
 
 requirements:
   layout:

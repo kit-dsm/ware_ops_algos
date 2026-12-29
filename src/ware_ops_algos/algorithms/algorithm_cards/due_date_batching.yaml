@@ -1,7 +1,8 @@
 algo_name: DueDate
 problem_type: batching
 description: >
-  First-In-First-Out batching based on due date
+  Sorts the orders by due date and fills the batches in this sequence. A new batch is started as
+  soon as the next order does not fit on the cart.
 
 requirements:
   layout:

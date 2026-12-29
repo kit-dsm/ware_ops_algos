@@ -1,7 +1,8 @@
 algo_name: ClarkAndWright
 problem_type: batching
 description: >
-  Batching based on the Clark and Wright savings heuristic
+  Savings heuristic that begins with one batch per order and repeatedly merges the two batches
+  with the largest saving in distance, as long as the merged batch fits on the cart
 requirements:
   resources:
     type: [human]

@@ -1,7 +1,9 @@
 algo_name: Midpoint
 problem_type: routing
 description: >
-  Implementation of Midpoint heuristic
+  Collects picks in the front half of the aisles from the front cross aisle and picks in the rear
+  half from the rear cross aisle. The first and the last aisle containing picks are traversed
+  completely unless the rear half contains no picks.
 
 requirements:
   layout:
