@@ -38,7 +38,9 @@ SCHEDULERS = [SPTScheduling, LPTScheduling, EDDScheduling, ERDScheduling, FIFOSc
 def _domain(warehouse, articles, locations, orders, resources):
     storage = StorageLocations(StorageType.SCATTERED, locations=locations)
     storage.build_article_location_mapping()
-    network = LayoutNetwork(None, warehouse.arguments["distance_matrix"], start_node=START, end_node=START)
+    network = LayoutNetwork(None, warehouse.arguments["distance_matrix"],
+                            start_node=warehouse.arguments["start_node"],
+                            end_node=warehouse.arguments["end_node"])
     return BaseWarehouseDomain(
         "OBSRP", "tardiness", LayoutData(LayoutType.CONVENTIONAL, layout_network=network),
         Articles(ArticleType.STANDARD, articles), OrdersDomain(OrderType.STANDARD, orders),
