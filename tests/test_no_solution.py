@@ -7,15 +7,12 @@ from gurobipy import GRB
 from test_router_distances import Warehouse
 
 from ware_ops_algos.algorithms import (
-    ExactCombinedBatchingRouting, ExactTSPBatchingAndRoutingDistance,
-    ExactTSPBatchingAndRoutingMaxCompletionTime, ExactTSPRoutingDistance, PickPosition,
-    WarehouseOrder,
+    ExactCombinedBatchingRouting, ExactTSPRoutingDistance, PickPosition, WarehouseOrder,
 )
 from ware_ops_algos.algorithms.routing.routing import check_solved
 from ware_ops_algos.domain_models import Resource
 
 NODES = [(1, 1), (2, 3), (3, 2), (1, 4), (3, 4), (2, 1)]
-OLD_COMBINED = [ExactTSPBatchingAndRoutingDistance, ExactTSPBatchingAndRoutingMaxCompletionTime]
 
 
 def _solve(router, nodes=NODES, capacity=4, **arguments):
@@ -40,13 +37,6 @@ def test_no_tour_exists():
         _solve(ExactTSPRoutingDistance, nodes=[])
     with pytest.raises(RuntimeError, match="no solution exists"):
         _solve(ExactCombinedBatchingRouting, capacity=1)
-
-
-@pytest.mark.parametrize("router", OLD_COMBINED)
-def test_no_tour_exists_in_the_older_methods(router):
-    # With big_m=0 no order can be put on a tour.
-    with pytest.raises(RuntimeError, match="no solution exists"):
-        _solve(router, nodes=NODES[:2], big_m=0)
 
 
 def test_solutions_in_time_are_optimal():

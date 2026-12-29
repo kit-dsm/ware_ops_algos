@@ -11,6 +11,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   distance 0 or no tours. `time_limit_reached` in the result says that the time ran out and a
   better solution may exist.
 
+### Removed
+
+- `ExactTSPBatchingAndRoutingDistance` and `ExactTSPBatchingAndRoutingMaxCompletionTime`. They always
+  failed.
+
 ### Fixed
 
 - A router can solve several tours without `reset_parameters()` in between. Before, some routers
