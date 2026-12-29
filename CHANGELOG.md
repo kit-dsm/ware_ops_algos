@@ -29,6 +29,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   failed.
 - `ExactTSPBatchingAndRoutingDistance` and `ExactTSPBatchingAndRoutingMaxCompletionTime`. They always
   failed.
+- `article_location_mapping` and `location_article_mapping` of `NearestNeighborItemAssignment`. The
+  storage has the same information.
 
 ### Fixed
 
