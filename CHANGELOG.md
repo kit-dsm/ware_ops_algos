@@ -3,7 +3,9 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new minor version
 (0.x) may change the interface and a new patch version (0.x.y) only corrects errors.
 
-## Unreleased
+## 0.3.0 (2026-12-29)
+
+Results with Midpoint routing and with nearest neighbor item assignment change.
 
 ### Changed
 
@@ -24,7 +26,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - Scattered Ratliff/Rosenthal routing returns the chosen locations in the batch of its route, so
   its tours can be scheduled and checked.
 - Ratliff/Rosenthal routing returns the tour and the pick sequence with `gen_tour` and
-  `gen_item_sequence`, as the heuristics do. Before, it returned only the distance.
+  `gen_item_sequence`, as the heuristics do. Before, it returned only the distance. With
+  `gen_tour`, it now needs the predecessor matrix and the node indices.
 
 ### Fixed
 
