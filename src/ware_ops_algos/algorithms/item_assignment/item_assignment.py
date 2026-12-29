@@ -242,7 +242,8 @@ class PriorityItemAssignment(ItemAssignment):
         if initial_qty >= demand:
             return preselected
 
-        candidates = [loc for loc in sku_locations if loc not in preselected]
+        # Two records with the same content are still two locations, so they are compared by identity.
+        candidates = [loc for loc in sku_locations if not any(loc is known for known in preselected)]
         prioritized = sorted(candidates, key=priority_fn)
 
         selected = list(preselected)
