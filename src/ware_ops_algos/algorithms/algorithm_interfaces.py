@@ -19,6 +19,7 @@ class AlgorithmSolution:
     execution_time: float = 0.0
     objective_trajectory: list[tuple[float, float]] = field(default_factory=list)
     provenance: dict[str, Any] = field(default_factory=dict)
+    time_limit_reached: bool = False  # a better solution may exist
 
 
 @dataclass(frozen=True)
