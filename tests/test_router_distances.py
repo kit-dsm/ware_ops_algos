@@ -79,6 +79,17 @@ def test_ratliff_rosenthal_finds_the_shortest_tour(seed):
     assert route.distance == pytest.approx(shortest)
 
 
+@pytest.mark.parametrize("seed", range(60))
+def test_ratliff_rosenthal_tour_is_as_long_as_the_distance(seed):
+    warehouse, nodes = _instance(seed)
+    route = warehouse.route(RatliffRosenthalRouting, nodes, gen_tour=True, gen_item_sequence=True,
+                            **warehouse.aisles)
+    assert route.route[0] == route.route[-1] == START
+    assert sum(map(warehouse.distance, route.route, route.route[1:])) == pytest.approx(route.distance)
+    assert set(nodes) <= set(route.route)
+    assert sorted(route.item_sequence) == sorted(nodes)
+
+
 def test_ratliff_rosenthal_uses_the_distance_between_locations():
     # Aisle 2 is left at the front and at the rear, which skips 4 * 2 between its picks.
     warehouse = Warehouse(3, 5, dist_pick_locations=2)
