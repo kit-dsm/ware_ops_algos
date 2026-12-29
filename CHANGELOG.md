@@ -23,6 +23,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   carts, wrong distances or impossible schedules.
 - Scattered Ratliff/Rosenthal routing returns the chosen locations in the batch of its route, so
   its tours can be scheduled and checked.
+- Ratliff/Rosenthal routing returns the tour and the pick sequence with `gen_tour` and
+  `gen_item_sequence`, as the heuristics do. Before, it returned only the distance.
 
 ### Fixed
 
