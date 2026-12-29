@@ -5,7 +5,7 @@ from dataclasses import replace
 from itertools import product
 
 import pytest
-from test_router_distances import START, Warehouse
+from example_warehouse import START, Warehouse
 
 from ware_ops_algos.algorithms import (
     BatchObject, ClarkAndWrightBatching, ClosestToDepotSeed, DueDateBatching, EDDScheduling,

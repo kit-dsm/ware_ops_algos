@@ -49,3 +49,6 @@ where = ["src"]
     "algorithms/algorithm_cards/*.yaml",
     "algorithms/algorithm_cards/*.yml",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["docs", "examples"]

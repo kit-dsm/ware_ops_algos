@@ -14,6 +14,14 @@ class OrderType(str, Enum):
 
 @dataclass
 class OrderPosition:
+    """One line of an order.
+
+    Attributes:
+        order_number: The `order_id` of the order.
+        article_id: The article that the customer wants.
+        amount: Pieces that the customer wants.
+        article_name: Name to show. The algorithms do not use it.
+    """
     order_number: int
     article_id: int
     amount: int
@@ -40,6 +48,17 @@ class ResolvedOrderPosition:
 
 @dataclass
 class Order:
+    """What a customer wants. It does not say where the goods are.
+
+    The dates can be numbers or `datetime`. Scheduling needs numbers, in the same unit as the times of
+    the picker.
+
+    Attributes:
+        order_id: Number of the order. It has to be unique.
+        due_date: Time at which the order should be finished.
+        order_date: Time at which the order arrives. No tour with it starts earlier.
+        order_positions: The lines of the order.
+    """
     order_id: int
     due_date: Optional[datetime.datetime | float] = None
     order_date: Optional[datetime.datetime | float] = None
