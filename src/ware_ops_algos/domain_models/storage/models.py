@@ -1,8 +1,13 @@
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from copy import copy
+from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from ware_ops_algos.domain_models import BaseDomainObject
+
+if TYPE_CHECKING:
+    from ware_ops_algos.algorithms.algorithm_interfaces import PickPosition
 
 
 class StorageType(str, Enum):
@@ -92,6 +97,34 @@ class StorageLocations(BaseDomainObject):
 
     def get_locations_by_article_id(self, article_id: int) -> list[Location]:
         return self.article_location_mapping[article_id]
+
+    def copy(self, article_ids: Iterable[int] | None = None) -> "StorageLocations":
+        """The same goods with their own amounts, so that `take` does not change this storage.
+
+        Args:
+            article_ids: Copy only the locations of these articles. By default, all are copied.
+        """
+        locations = self.locations if article_ids is None else [
+            loc for article_id in dict.fromkeys(article_ids)
+            for loc in self.article_location_mapping.get(article_id, [])]
+        copied = replace(self, locations=[copy(loc) for loc in locations])
+        copied.build_article_location_mapping()
+        return copied
+
+    def take(self, picks: "Iterable[PickPosition]") -> None:
+        """Lower the stock by the picked pieces. More than the stock of a location is an error."""
+        for pick in picks:
+            records = [loc for loc in self.article_location_mapping.get(pick.article_id, [])
+                       if (loc.x, loc.y) == tuple(pick.pick_node)]
+            stock = sum(loc.amount for loc in records)
+            if pick.in_store > stock:
+                raise ValueError(f"{pick.in_store} of article {pick.article_id} are taken from "
+                                 f"{pick.pick_node}, but the stock is {stock}")
+            remaining = pick.in_store
+            for loc in records:
+                taken = min(remaining, loc.amount)
+                loc.amount -= taken
+                remaining -= taken
 
     def get_features(self) -> dict[str, Any]:
         features = {}

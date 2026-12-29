@@ -1,6 +1,5 @@
 """Scattered Ratliff/Rosenthal routing chooses the locations itself and saves them in its batch."""
 
-import copy
 import random
 
 import pytest
@@ -18,10 +17,10 @@ from ware_ops_algos.domain_models import (
 
 
 def _instance(seed):
-    """Every order lists its first article twice. The stock of all articles covers any order."""
+    """Every order lists its first article twice. The stock covers all orders together."""
     rng = random.Random(seed)
     warehouse = Warehouse(rng.randint(1, 4), 8, dist_aisle=rng.choice([1, 2.5]))
-    locations = [Location(x, y, i % 3, rng.randint(2, 3))
+    locations = [Location(x, y, i % 3, rng.randint(4, 5))
                  for i, (x, y) in enumerate(rng.sample(warehouse.locations, 8))]
     orders = [Order(i, order_positions=[OrderPosition(i, 0, 1), OrderPosition(i, 0, rng.randint(1, 2)),
                                         OrderPosition(i, 1, rng.randint(1, 4))]) for i in range(3)]
@@ -33,25 +32,25 @@ def _instance(seed):
 @pytest.mark.parametrize("seed", range(20))
 def test_scattered_routing_saves_a_batch_that_can_be_scheduled(seed):
     warehouse, domain = _instance(seed)
-    router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
-    routes = [router.solve(order.order_positions).route for order in domain.orders.orders]
-    # Every tour sees the full stock, so there must be enough for all of them.
-    enough = copy.deepcopy(domain)
-    for location in enough.storage.locations:
-        location.amount *= len(routes)
-    check_solution(enough, routes)
-    jobs = SPTScheduling(domain.resources).solve(build_jobs(routes, domain.resources)).jobs
-    check_solution(enough, routes, jobs)
-
-    # The distance is the shortest tour through the chosen locations and not above that of MinMin.
-    assigned = MinMinItemAssignment(domain.storage, warehouse.arguments["distance_matrix"], START).solve(
-        domain.orders.orders).resolved_orders
-    for route, order in zip(routes, assigned):
-        chosen, minmin = (
-            RatliffRosenthalRouting(**warehouse.arguments, **warehouse.aisles).solve(picks).route.distance
-            for picks in (route.batch.pick_positions, order.pick_positions))
+    stock = domain.storage.copy()
+    router = RatliffRosenthalScatteredRouting(stock, **warehouse.arguments, **warehouse.aisles)
+    routes = []
+    for order in domain.orders.orders:
+        minmin = MinMinItemAssignment(stock, warehouse.arguments["distance_matrix"], START).solve(
+            [order]).resolved_orders[0].pick_positions
+        route = router.solve(order.order_positions).route
+        picks = route.batch.pick_positions
+        stock.take(picks)
+        routes.append(route)
+        # The distance is the shortest tour through the chosen locations and not above that of MinMin.
+        chosen, other = (
+            RatliffRosenthalRouting(**warehouse.arguments, **warehouse.aisles).solve(p).route.distance
+            for p in (picks, minmin))
         assert route.distance == pytest.approx(chosen)
-        assert route.distance <= minmin + 1e-6
+        assert route.distance <= other + 1e-6
+    check_solution(domain, routes)
+    jobs = SPTScheduling(domain.resources).solve(build_jobs(routes, domain.resources)).jobs
+    check_solution(domain, routes, jobs)
 
 
 def test_orders_in_one_tour_share_the_stock():
