@@ -3,6 +3,12 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new minor version
 (0.x) may change the interface and a new patch version (0.x.y) only corrects errors.
 
+## Unreleased
+
+### Changed
+
+- `check_solution` raises an error if all orders together take more from a location than its stock.
+
 ## 0.3.0 (2026-12-29)
 
 Results with Midpoint routing and with nearest neighbor item assignment change.

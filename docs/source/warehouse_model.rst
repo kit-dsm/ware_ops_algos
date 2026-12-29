@@ -171,8 +171,8 @@ The same tour without order 8 is an error:
 
    order 8: article 2 misses 2
 
-The amount in stock is not checked. A late order is not an error. Without the scheduled jobs, the
-schedule is not checked.
+All orders together must not take more than the stock of a location. A late order is not an error.
+Without the scheduled jobs, the schedule is not checked.
 
 Classes
 -------
