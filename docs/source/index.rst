@@ -9,6 +9,7 @@ taxonomy for warehouse optimization.
    :maxdepth: 2
 
    getting_started
+   warehouse_model
    routing
    examples
    extending

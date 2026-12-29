@@ -1,5 +1,10 @@
 """Creates the drawings and the table of the documentation from the real algorithms."""
 
+from contextlib import redirect_stdout
+from io import StringIO
+
+import pick_two_orders
+import warehouse_drawings
 from drawings import PICK, figure, panel
 from example_warehouse import PICKS, example
 
@@ -79,4 +84,8 @@ def write(folder):
     folder.mkdir(exist_ok=True)
     for name in ROUTERS:
         (folder / f"{name}.svg").write_text(routing(name), encoding="utf-8")
+    with redirect_stdout(StringIO()):
+        example = pick_two_orders.main()
+    for name, drawing in warehouse_drawings.DRAWINGS.items():
+        (folder / f"warehouse_{name}.svg").write_text(drawing(example), encoding="utf-8")
     (folder / "routing_table.rst").write_text(routing_table(), encoding="utf-8")

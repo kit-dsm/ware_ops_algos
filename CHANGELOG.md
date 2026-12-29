@@ -5,11 +5,22 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 
 ## Unreleased
 
+### Changed
+
+- The methods with Gurobi raise an error if they find no solution. Before, they returned the
+  distance 0 or no tours. `time_limit_reached` in the result says that the time ran out and a
+  better solution may exist.
+
 ### Removed
 
 - `ExactTSPRoutingTime` and `ExactTSPRoutingMaxCompletionTime`. The first one
   returned a time as the distance and left out picks at the same location. The second one always
   failed.
+
+### Fixed
+
+- A router can solve several tours without `reset_parameters()` in between. Before, some routers
+  added the distances of the tours.
 
 ## 0.3.0 (2026-12-29)
 
