@@ -1,7 +1,8 @@
 """Draws the example of the warehouse model page. All values come from examples/pick_two_orders.py."""
 
+import explicit_layout
 import networkx as nx
-from drawings import FONT, GREEN, NAVY, PANEL, PICK, figure, panel, text
+from drawings import FONT, GRAY, GREEN, NAVY, PANEL, PICK, figure, panel, text
 
 COLORS = {"shirt": PICK, "mug": "#ffd58a"}
 WAY = (2, 2), (3, 1)  # the distance that the example prints
@@ -143,4 +144,100 @@ def chain(example):
             f'height="{height}" font-family="{FONT}">{"".join(body)}</svg>')
 
 
-DRAWINGS = {"chain": chain, "layout": layout, "storage": storage, "orders": orders, "tour": tour}
+def _graph(title, network, columns, rows, width, notes):
+    """The graph with its cross aisles, start and end. `columns` and `rows` map coordinates to pixels."""
+    height = max(rows.values()) + 44
+    at = lambda node: (columns[node[0]], rows[node[1]])
+    lines = [f'<rect x="3" y="3" width="{width - 6}" height="{height - 6}" rx="22" fill="{PANEL}" '
+             f'stroke="{GREEN}" stroke-width="2" stroke-dasharray="13 6"/>',
+             text(width / 2, 29, title, "middle", 16, True)]
+    cross = (network.min_aisle_position, network.max_aisle_position)
+    for a, b in network.graph.edges:
+        (ax, ay), (bx, by), on_cross = at(a), at(b), a[1] == b[1] in cross
+        lines.append(f'<path d="M{ax} {ay}L{bx} {by}" stroke="{NAVY if on_cross else GRAY}" '
+                     f'stroke-width="{3 if on_cross else 1.5}"/>')
+    ends = (network.start_node, network.end_node)
+    for node in network.graph.nodes:
+        x, y = at(node)
+        if node in ends:
+            lines.append(f'<rect x="{x - 9}" y="{y - 9}" width="18" height="18" fill="white" stroke="{NAVY}" '
+                         f'stroke-width="2"/>')
+        elif node[1] in cross:
+            color = GREEN if node == network.closest_node_to_start else NAVY
+            lines.append(f'<circle cx="{x}" cy="{y}" r="{7 if color == GREEN else 5}" fill="{color}"/>')
+        else:
+            lines.append(f'<rect x="{x - 7}" y="{y - 7}" width="14" height="14" fill="white" stroke="{NAVY}" '
+                         f'stroke-width="2"/>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" '
+            f'height="{height}" font-family="{FONT}">{"".join(lines + notes)}</svg>')
+
+
+def _label(x, y, name, detail, anchor="start"):
+    return text(x, y, name, anchor, bold=True) + text(x, y + 16, detail, anchor, 12)
+
+
+def _measure(x1, y1, x2, y2, name, x, y, anchor="start"):
+    """A length with a tick at both ends."""
+    tick = "v8m0 -4" if y1 == y2 else "h8m-4 0"
+    shift = (0, -4) if y1 == y2 else (-4, 0)
+    ticks = "".join(f"M{px + shift[0]} {py + shift[1]}{tick}" for px, py in ((x1, y1), (x2, y2)))
+    return (f'<path d="M{x1} {y1}L{x2} {y2}{ticks}" fill="none" stroke="{GREEN}" stroke-width="1.5"/>'
+            + text(x, y, name, anchor, 12))
+
+
+def nodes(example):
+    """The special nodes of the graph and the distances of the parameters."""
+    network = example["network"]
+    aisles = sorted({x for x, _ in network.graph})
+    front, rear = network.min_aisle_position, network.max_aisle_position
+    columns = {aisle: 250 + 80 * i for i, aisle in enumerate(aisles)}
+    rows = {y: 90 + 48 * (rear - y) for y in range(front, rear + 1)}
+    rows[network.start_node[1]] = rows[front] + 52
+    first, last = columns[aisles[0]], columns[aisles[-1]]
+    entry, start = network.closest_node_to_start, network.start_node
+    notes = [text(columns[a], 66, f"aisle {a}", "middle", 12) for a in aisles]
+    notes += [
+        _label(last + 24, rows[rear] - 2, f"max_aisle_position = {rear}", "rear cross aisle"),
+        _label(last + 24, rows[front] - 2, f"min_aisle_position = {front}", "front cross aisle"),
+        _label(first - 24, rows[front] - 2, "closest_node_to_start", f"node {entry}", "end"),
+        _label(first - 24, rows[start[1]] - 2, "start_node, end_node", f"node {start}", "end"),
+        _label(first - 24, rows[2] - 2, "storage location", f"node {(aisles[0], 2)}", "end"),
+        _measure(columns[2], rows[rear] + 20, columns[3], rows[rear] + 20, "dist_aisle",
+                 (columns[2] + columns[3]) / 2, rows[rear] + 36, "middle"),
+        _measure(last + 20, rows[3], last + 20, rows[2], "dist_pick_locations", last + 32,
+                 (rows[3] + rows[2]) / 2 + 4),
+        _measure(last + 20, rows[1], last + 20, rows[front] - 4, "dist_bottom_to_pick_location", last + 32,
+                 (rows[1] + rows[front]) / 2 - 6),
+        _measure(first + 16, rows[front] + 8, first + 16, rows[start[1]], "dist_start, dist_end", first + 28,
+                 rows[front] + 34),
+    ]
+    return _graph("Nodes and distances", network, columns, rows, 720, notes)
+
+
+def explicit(_):
+    """The layout of examples/explicit_layout.py. The arcs are drawn to scale and show their length."""
+    network = explicit_layout.explicit_layout().layout_network
+    distances, unit = network.distance_matrix, 38
+    front, rear = network.min_aisle_position, network.max_aisle_position
+    aisles, entry = sorted({x for x, _ in network.graph}), network.closest_node_to_start
+    columns = {a: 186 + unit * distances.at[entry, (a, front)] for a in aisles}
+    bottom = 76 + unit * distances.at[entry, (entry[0], rear)]
+    rows = {y: bottom - unit * distances.at[entry, (entry[0], y)] for y in range(front, rear + 1)}
+    rows[network.start_node[1]] = bottom + unit * distances.at[network.start_node, entry]
+    notes = []
+    for a, b, length in network.graph.edges(data="weight"):
+        (ax, ay), (bx, by) = (columns[a[0]], rows[a[1]]), (columns[b[0]], rows[b[1]])
+        notes.append(text((ax + bx) / 2, ay - 9, f"{length:g}", "middle", 12) if ay == by
+                     else text(ax + 11, (ay + by) / 2 + 4, f"{length:g}", size=12))
+    left, right = columns[aisles[0]] - 20, columns[aisles[-1]] + 24
+    notes += [
+        _label(left, rows[front] - 6, "closest_node_to_start", entry, "end"),
+        _label(left, rows[network.start_node[1]] - 0, "start_node", network.start_node, "end"),
+        _label(right, rows[network.end_node[1]] - 0, "end_node", network.end_node),
+        _label(right, rows[rear] - 2, "rear cross aisle", f"y = {rear}"),
+        _label(right, rows[front] - 6, "front cross aisle", f"y = {front}"),
+    ]
+    return _graph("Layout from nodes and arcs", network, columns, rows, right + 130, notes)
+
+
+DRAWINGS = {"chain": chain, "layout": layout, "nodes": nodes, "explicit": explicit, "storage": storage, "orders": orders, "tour": tour}

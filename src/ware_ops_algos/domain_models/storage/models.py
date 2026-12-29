@@ -49,14 +49,16 @@ class StorageLocation:
 
 @dataclass
 class Location:
-    """Goods of one article at one node. Several articles at a node are several locations.
+    """Stock of one article at one node. If a node holds several articles, each of them has its own
+    `Location`.
 
     Attributes:
-        x: First part of the node from which the picker takes the goods. With parallel aisles, the
+        x: First coordinate of the node from which the items are picked. With parallel aisles, this is the
             aisle.
-        y: Second part of this node. With parallel aisles, the number of the location in the aisle.
-        article_id: The article that lies here.
-        amount: Pieces in stock.
+        y: Second coordinate of the node. With parallel aisles, this is the number of the storage location
+            in the aisle.
+        article_id: Identifier of the stored article.
+        amount: Number of items in stock.
     """
     x: int | float
     y: int | float
@@ -66,14 +68,15 @@ class Location:
 
 @dataclass
 class StorageLocations(BaseDomainObject):
-    """All goods in the warehouse.
+    """All storage locations of the warehouse and their stock.
 
-    Call `build_article_location_mapping()` after the locations are set. Item assignment needs it.
+    Item assignment requires the mapping from articles to storage locations, which is created with
+    `build_article_location_mapping()` after the locations have been set.
 
     Attributes:
-        tpe: `DEDICATED` if every article has one location, `SCATTERED` if it can have several.
-        locations: All locations with goods.
-        article_location_mapping: The locations of every article. Created by
+        tpe: `DEDICATED` if each article has one storage location, `SCATTERED` if it can have several.
+        locations: All storage locations with stock.
+        article_location_mapping: Storage locations of each article, created by
             `build_article_location_mapping()`.
     """
     tpe: StorageType
@@ -99,7 +102,7 @@ class StorageLocations(BaseDomainObject):
         return self.article_location_mapping[article_id]
 
     def copy(self, article_ids: Iterable[int] | None = None) -> "StorageLocations":
-        """The same goods with their own amounts, so that `take` does not change this storage.
+        """Copy the storage locations, so that `take` does not change the stock of this object.
 
         Args:
             article_ids: Copy only the locations of these articles. By default, all are copied.
@@ -112,7 +115,7 @@ class StorageLocations(BaseDomainObject):
         return copied
 
     def take(self, picks: "Iterable[PickPosition]") -> None:
-        """Lower the stock by the picked pieces. More than the stock of a location is an error."""
+        """Reduce the stock by the picked items. Picking more than the stock raises an error."""
         for pick in picks:
             records = [loc for loc in self.article_location_mapping.get(pick.article_id, [])
                        if (loc.x, loc.y) == tuple(pick.pick_node)]

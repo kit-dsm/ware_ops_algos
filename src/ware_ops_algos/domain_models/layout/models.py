@@ -18,25 +18,26 @@ class LayoutType(str, Enum):
 
 @dataclass
 class LayoutParameters:
-    """Size and distances of a warehouse with parallel aisles.
+    """Dimensions and distances of a warehouse with parallel aisles.
 
-    Ratliff/Rosenthal calculates with these numbers, also for scattered storage. All other
-    algorithms use the distances of `LayoutNetwork`. The numbers do not create a network by themselves.
+    Ratliff/Rosenthal calculates the tour length from these parameters, also for scattered storage. All
+    other algorithms that need distances use `LayoutNetwork`, which is not created automatically from the
+    parameters.
 
     Attributes:
         n_aisles: Number of aisles.
-        n_pick_locations: Number of locations in one aisle of one block.
-        n_blocks: Number of blocks, one behind the other. Some algorithms work only with one block.
-        dist_bottom_to_pick_location: Distance from the front cross aisle to the first location. The
-            generators and Ratliff/Rosenthal use it at the rear as well.
-        dist_pick_locations: Distance between two neighboring locations of an aisle.
-        dist_aisle: Distance between two neighboring aisles.
+        n_pick_locations: Number of storage locations per aisle in each block.
+        n_blocks: Number of blocks, arranged one behind the other. Some algorithms require one block.
+        dist_bottom_to_pick_location: Distance from the front cross aisle to the first storage location.
+            The graph generators and Ratliff/Rosenthal also use it at the rear.
+        dist_pick_locations: Distance between adjacent storage locations of an aisle.
+        dist_aisle: Distance between adjacent aisles.
         dist_start: Distance from `start_location` to `start_connection_point`.
-        start_location: Node where every tour starts.
+        start_location: Node at which every tour starts.
         dist_end: Distance from `end_connection_point` to `end_location`.
-        end_location: Node where every tour ends.
-        start_connection_point: Node in a cross aisle to which the start is connected.
-        end_connection_point: Node in a cross aisle to which the end is connected.
+        end_location: Node at which every tour ends.
+        start_connection_point: Node of a cross aisle to which the start is connected.
+        end_connection_point: Node of a cross aisle to which the end is connected.
     """
     n_aisles: int
     n_pick_locations: int
@@ -58,23 +59,22 @@ class LayoutParameters:
 
 @dataclass
 class LayoutNetwork:
-    """The nodes where a picker can stand and the distances between them.
+    """Graph of the positions that a picker can take, and the distances between them.
 
-    With parallel aisles, node `(a, y)` is in aisle `a`. `y` is the number of the location, and the
-    cross aisles have the lowest and the highest `y`.
+    In a warehouse with parallel aisles, node `(a, y)` lies in aisle `a`, and `y` is the number of the
+    storage location. The cross aisles have the lowest and the highest value of `y`.
 
     Attributes:
-        graph: Network of the nodes. The `weight` of an edge is its length.
-        distance_matrix: Shortest distance between every two nodes. Rows and columns are the nodes.
-        predecessor_matrix: Array with the shortest ways. Entry `[i, j]` is the number of the node
-            before node `j` on the way from node `i`. The numbers follow the order of the nodes in
-            `graph`. Needed only for the nodes of a tour, not for its distance.
-        closest_node_to_start: First node after the start, in a cross aisle. The routers enter the
-            warehouse here.
-        min_aisle_position: `y` of the front cross aisle.
-        max_aisle_position: `y` of the rear cross aisle.
-        start_node: Node where every tour starts, as `start_location`.
-        end_node: Node where every tour ends, as `end_location`.
+        graph: Graph of the nodes. The `weight` of an edge is its length.
+        distance_matrix: Shortest distance between each pair of nodes. Rows and columns are the nodes.
+        predecessor_matrix: Array that describes the shortest paths. Entry `[i, j]` is the index of the
+            node before node `j` on the path from node `i`, where the indices follow the order of the
+            nodes in `graph`. It is needed for the path of a tour, but not for its distance.
+        closest_node_to_start: Node of a cross aisle at which the tour enters the aisles.
+        min_aisle_position: Value of `y` at the front cross aisle.
+        max_aisle_position: Value of `y` at the rear cross aisle.
+        start_node: Node at which every tour starts, as `start_location`.
+        end_node: Node at which every tour ends, as `end_location`.
         node_list: All nodes, in the order of `graph`.
     """
     graph: nx.Graph
@@ -91,13 +91,13 @@ class LayoutNetwork:
 
 @dataclass
 class LayoutData(BaseDomainObject):
-    """The layout of a warehouse.
+    """Layout of a warehouse, described by parameters, by a graph or by both.
 
     Attributes:
-        tpe: `CONVENTIONAL` for parallel aisles, `UNCONVENTIONAL` for everything else. Most routers
-            need parallel aisles.
-        graph_data: Size and distances as numbers.
-        layout_network: Nodes and distances as a network.
+        tpe: `CONVENTIONAL` for parallel aisles and `UNCONVENTIONAL` for all other layouts. Most routers
+            require parallel aisles.
+        graph_data: Dimensions and distances.
+        layout_network: Graph and distance matrix.
     """
     tpe: LayoutType
 

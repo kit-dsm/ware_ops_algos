@@ -24,15 +24,15 @@ class AlgorithmSolution:
 
 @dataclass(frozen=True)
 class PickPosition:
-    """Goods of one article that are picked for one order at one location.
+    """Items of one article that are picked for one order at one storage location.
 
     Attributes:
         order_number: The `order_id` of the order.
-        article_id: The article.
-        amount: Pieces of this article that the order wants in total, from all locations.
-        pick_node: Node from which the goods are taken.
-        in_store: Pieces that are taken here. This is not the stock.
-        article_name: Name to show. The algorithms do not use it.
+        article_id: Identifier of the article.
+        amount: Total number of items of this article that the order requests, over all storage locations.
+        pick_node: Node from which the items are picked.
+        in_store: Number of items that are picked at this node. This is not the stock.
+        article_name: Name for display. It is not used by the algorithms.
     """
     order_number: int
     article_id: int
@@ -44,13 +44,13 @@ class PickPosition:
 
 @dataclass
 class WarehouseOrder:
-    """An order after item assignment. It says where the goods are taken from.
+    """An order after item assignment, with the selected storage locations.
 
     Attributes:
-        order_id: Number of the order.
+        order_id: Identifier of the order.
         due_date: As in `Order`.
         order_date: As in `Order`.
-        pick_positions: The picks of the order.
+        pick_positions: Picks of the order.
     """
     order_id: int
     parent_order_id: Optional[int] = None
@@ -64,8 +64,8 @@ class BatchObject:
     """Orders that are picked in one tour.
 
     Attributes:
-        batch_id: Number of the batch.
-        orders: The orders on the cart.
+        batch_id: Identifier of the batch.
+        orders: Orders of the batch.
     """
     batch_id: int
     orders: list[WarehouseOrder]
@@ -101,18 +101,19 @@ class RouteNode(NamedTuple):
 
 @dataclass
 class Route:
-    """The tour of a picker.
+    """Tour of a picker.
 
-    A router for a given pick list does not know the batch. Set `batch` before scheduling.
+    A router that receives only a pick list does not know the batch. In this case, `batch` has to be set
+    before scheduling.
 
     Attributes:
         distance: Length of the tour from start to end, in the unit of the layout.
-        route: Nodes in walking order, with start and end. Only with `gen_tour`. On a cross aisle,
-            nodes can be left out.
-        item_sequence: Nodes of the picks in the order in which they are picked. Two picks at one
-            node are two entries. Only with `gen_item_sequence`.
-        batch: The batch that is picked.
-        annotated_route: As `route`, but every node says if the picker walks or picks there.
+        route: Nodes of the path including start and end, available with `gen_tour`. Nodes on a cross aisle
+            can be omitted.
+        item_sequence: Nodes of the picks in the order in which they are visited, available with
+            `gen_item_sequence`. Two picks at the same node result in two entries.
+        batch: Batch that is picked in the tour.
+        annotated_route: Nodes of the path, each marked as a pick or as a part of the path.
     """
     distance: float
     route: Optional[list[tuple[float, float]]] = None
@@ -159,17 +160,17 @@ class Route:
 
 @dataclass(frozen=True)
 class Job:
-    """A tour that has to be done, with the time that it takes. `build_jobs` makes it from a route.
+    """A tour with its processing time, created by `build_jobs` as input for scheduling.
 
     Attributes:
-        job_id: Number of the job.
-        processing_time: Time for walking and picking, without setup. `build_jobs` calculates it for
-            the first picker.
-        release_time: Earliest time at which the job can begin. Usually the last arrival of its
-            orders.
-        due_date: Earliest due date of its orders. Infinite if none has one.
+        job_id: Identifier of the job.
+        processing_time: Time for traveling and picking, without setup. `build_jobs` calculates it for the
+            first picker.
+        release_time: Earliest time at which the job can begin. By default, this is the arrival of the last
+            order of the tour.
+        due_date: Earliest due date of the orders, or infinity if no order has a due date.
         n_picks: Number of picks.
-        route: The tour.
+        route: Tour of the job.
     """
     job_id: int
     processing_time: float
@@ -190,13 +191,13 @@ class Job:
 
 @dataclass(frozen=True)
 class ScheduledJob:
-    """A job with a picker and a time.
+    """A job that has been assigned to a picker and a time.
 
     Attributes:
-        job: The job. Its `processing_time` is the one of this picker.
+        job: The job, with the `processing_time` of the assigned picker.
         picker_id: The `id` of the picker.
-        start_time: Time at which the picker starts to walk. The setup is before it.
-        end_time: Time at which the picker is back.
+        start_time: Time at which the picker leaves the start point, after the setup.
+        end_time: Time at which the picker completes the tour.
     """
     job: Job
     picker_id: str
