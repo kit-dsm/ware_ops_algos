@@ -8,9 +8,12 @@ import pytest
 from example_warehouse import START, Warehouse
 
 from ware_ops_algos.algorithms import (
-    LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting, RatliffRosenthalRouting,
-    ReturnRouting, SShapeRouting,
+    ExactTSPRouting, ExactTSPRoutingDistanceWithWeightPrecedence, LargestGapRouting,
+    MidpointRouting, NearestNeighbourhoodRouting, RatliffRosenthalRouting, ReturnRouting,
+    SShapeRouting,
 )
+from ware_ops_algos.domain_models import Article
+from ware_ops_algos.utils.fingerprint import inheritors
 
 
 def _instance(seed):
@@ -27,6 +30,17 @@ def test_ratliff_rosenthal_finds_the_shortest_tour(seed):
                    for order in permutations(nodes))
     route = warehouse.route(RatliffRosenthalRouting, nodes, **warehouse.aisles)
     assert route.distance == pytest.approx(shortest)
+
+
+@pytest.mark.parametrize("router", sorted(inheritors(ExactTSPRouting), key=lambda cls: cls.__name__))
+def test_all_methods_with_gurobi_find_the_shortest_tour(router):
+    warehouse = Warehouse(4, 6, dist_aisle=2.5)
+    nodes = [(1, 5), (2, 2), (3, 6), (4, 1), (4, 4)]
+    arguments = {"gen_tour": False, "gen_item_sequence": False}
+    if router is ExactTSPRoutingDistanceWithWeightPrecedence:
+        arguments["articles"] = [Article(i, weight=1) for i in range(len(nodes))]  # no order needed
+    shortest = warehouse.route(RatliffRosenthalRouting, nodes, **warehouse.aisles).distance
+    assert warehouse.route(router, nodes, **arguments).distance == pytest.approx(shortest)
 
 
 @pytest.mark.parametrize("seed", range(60))

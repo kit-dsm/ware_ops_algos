@@ -988,7 +988,6 @@ class ExactRouting(Routing, ABC):
         self.length = None
         self.pick_nodes = None
         self.mdl = None
-        self.amount_at_pick_nodes = None
 
 
 class ExactTSPRouting(ExactRouting):
@@ -1012,7 +1011,6 @@ class ExactTSPRouting(ExactRouting):
         super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, picker=picker, big_m=big_m, set_time_limit=set_time_limit, **kwargs)
 
         self.T = None
-        self.C_max = None
 
         self.x = None
         self.x_start = None
@@ -1092,13 +1090,6 @@ class ExactTSPRouting(ExactRouting):
             for j in range(self.length):
                 if i != j:
                     self.mdl.addConstr(self.T[i] + 1 <= self.T[j] + self.big_m * (1 - self.x[i, j]), name=f"constr5_{i}_{j}")
-
-    def _add_subtour_eliminiation_with_time(self, travel_time_matrix: pd.DataFrame):
-        for i in range(self.length):
-            for j in range(self.length):
-                if i != j:
-                    self.mdl.addConstr(self.T[i] + travel_time_matrix[self.pick_nodes[i]][self.pick_nodes[j]]
-                                       <= self.T[j] + self.big_m * (1 - self.x[i, j]), name=f"constr5_{i}_{j}")
 
     def construct_route_and_item_sequence(self):
         """Generates the route for the exact routing algorithm from solution variables."""
@@ -1264,101 +1255,6 @@ class ExactTSPRoutingDistanceWithWeightPrecedence(ExactTSPRouting):
                         self.T[i] + epsilon <= self.T[j],
                         name=f"weight_precedence_{i}_{j}"
                     )
-
-
-class ExactTSPRoutingTime(ExactTSPRouting):
-    """Minimizes the time for walking and picking, with the speed and the time per pick of the first
-    picker. Needs Gurobi, with the limits of `ExactTSPRouting`.
-
-    **Limits.**
-
-    - `distance` of the result is this time and not a distance.
-    - If two picks have the same location, the tour can leave them out.
-    - `big_m` has to be larger than the longest walking time.
-
-    **Source.** Missing.
-    """
-    algo_name = "ExactTSPRouting"
-
-    def __init__(self,
-                 start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: dict, picker: list[Resource], gen_tour, gen_item_sequence, big_m, set_time_limit,
-                 **kwargs):
-        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix,
-                         picker=picker, gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m,
-                         set_time_limit=set_time_limit, **kwargs)
-
-
-        self.travel_time_matrix = self.distance_matrix / self.picker[0].speed
-
-    def _set_exact_routing_parameters(self):
-        """Sets the parameters for the exact routing algorithm."""
-        self.length = len(self.current_order)
-        self.pick_nodes = [pos.pick_node for pos in self.pick_list]
-        self.amount_at_pick_nodes = [pos.amount for pos in self.pick_list]
-
-    def _set_decision_variables(self):
-        """Set the decision variables for the exact routing model."""
-        self.x = self.mdl.addVars(self.length, self.length, vtype=GRB.BINARY, name="x")
-        self.x_start = self.mdl.addVars(self.length, vtype=GRB.BINARY, name="x0j")
-        self.x_end = self.mdl.addVars(self.length, vtype=GRB.BINARY, name="xj0")
-        self.T = self.mdl.addVars(self.length, vtype=GRB.CONTINUOUS, name="T")
-
-    def _set_objective(self):
-        time_x_i_x_j = gp.quicksum((self.travel_time_matrix[self.pick_nodes[i]][self.pick_nodes[j]] + self.amount_at_pick_nodes[j] * self.picker[0].time_per_pick)  * self.x[i, j]
-                                   for i in range(self.length) for j in range(self.length) if i != j)
-        time_start_i = gp.quicksum((self.travel_time_matrix[self.start_node][self.pick_nodes[j]]  + self.amount_at_pick_nodes[j] * self.picker[0].time_per_pick) * self.x_start[j]
-                                   for j in range(self.length))
-        time_end_j = gp.quicksum(self.travel_time_matrix[self.pick_nodes[j]][self.end_node] * self.x_end[j]
-                                 for j in range(self.length))
-        self.mdl.setObjective(time_x_i_x_j + time_start_i + time_end_j, GRB.MINIMIZE)
-
-    def _set_constraints(self):
-
-        self._add_constraint_each_node_is_visited_exactly_once()
-        self._add_constraint_start_and_end_node_are_visited_once()
-        self._add_subtour_eliminiation_with_time(self.travel_time_matrix)
-
-
-class ExactTSPRoutingMaxCompletionTime(ExactTSPRouting):
-    """Meant to minimize the time at which the last pick is done. It cannot be used: it does not fit to
-    its base class and raises an error.
-
-    **Source.** Missing.
-    """
-    algo_name = 'ExactTSPRoutingMaxCompletionTime'
-
-    def __init__(self, batched_list, distance_matrix, tour_matrix, picker, big_m, objective, **kwargs):
-        super().__init__(batched_list, distance_matrix, tour_matrix, picker, big_m, objective, **kwargs)
-
-    def _set_exact_routing_parameters(self):
-        """Sets the parameters for the exact routing algorithm."""
-        self.length = len(self.current_order)
-        self.pick_nodes = self.current_order['pick_node'].tolist()
-        self.amount_at_pick_nodes = self.current_order['amount'].tolist()
-
-    def _set_decision_variables(self):
-        """Set the decision variables for the exact routing model."""
-        self.x = self.mdl.addVars(self.length, self.length, vtype=GRB.BINARY, name="x")
-        self.x_start = self.mdl.addVars(self.length, vtype=GRB.BINARY, name="x0j")
-        self.x_end = self.mdl.addVars(self.length, vtype=GRB.BINARY, name="xj0")
-        self.T = self.mdl.addVars(self.length, vtype=GRB.CONTINUOUS, name="T")
-        self.C_max = self.mdl.addVar(vtype=GRB.CONTINUOUS, name="C_max")
-
-    def _set_objective(self):
-        """Set the objective function for the exact routing model."""
-        self.mdl.setObjective(self.C_max, GRB.MINIMIZE)
-
-    def _set_constraints(self):
-
-        self._add_constraint_each_node_is_visited_exactly_once()
-        self._add_constraint_start_and_end_node_are_visited_once()
-        self._add_subtour_eliminiation_with_time()
-
-        # Constraint for maximum completion time C_max >= T[i] + amount_at_pick_nodes[i] * time_to_pick for all i
-        for i in range(self.length):
-            self.mdl.addConstr(self.C_max >= self.T[i] + self.amount_at_pick_nodes[i] * self.picker[0]['time_to_pick'],
-                               name=f"constr_C_max_{i}")
 
 
 class RatliffRosenthalRouting(Routing):
