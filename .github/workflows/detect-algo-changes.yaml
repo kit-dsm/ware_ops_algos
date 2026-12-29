@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# Runs wait for each other.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   detect:
     runs-on: ubuntu-latest
@@ -16,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # A run that had to wait uses the latest main.
+          ref: main
           fetch-depth: 0
 
       - uses: actions/setup-python@v5
@@ -37,6 +44,7 @@ jobs:
           import json
           import os
           import pathlib
+          import subprocess
 
           import ware_ops_algos.algorithms as a
           from ware_ops_algos.utils.fingerprint import import_all, build_map
@@ -72,8 +80,10 @@ jobs:
               encoding="utf-8",
           )
 
+          sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write(f"changed={'true' if changed else 'false'}\n")
+              f.write(f"sha={sha}\n")
 
           print("changed:", changed)
           if changed:
@@ -115,6 +125,8 @@ jobs:
             echo "No manifest changes to commit."
           else
             git commit -m "update algo fingerprints"
+            # main can have moved during this run. The run of that merge follows.
+            git pull --rebase origin main
             git push
           fi
 
@@ -122,10 +134,11 @@ jobs:
         if: steps.fp.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+          SHA: ${{ steps.fp.outputs.sha }}
         run: |
           gh api \
             --method POST \
             repos/kit-dsm/ware_pipes_cosy/dispatches \
             -f event_type=algos-changed \
-            -F client_payload[sha]="$GITHUB_SHA" \
+            -F client_payload[sha]="$SHA" \
             -F client_payload[source_repo]="$GITHUB_REPOSITORY"

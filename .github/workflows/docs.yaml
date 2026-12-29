@@ -5,11 +5,19 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: write
 
+# Runs of the same branch or pull request wait for each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   docs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A run on main that had to wait uses the latest main.
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || '' }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
