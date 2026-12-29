@@ -7,6 +7,10 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 
 ### Changed
 
+- Midpoint routing turns around at the front in every aisle if nothing is picked in the rear half.
+  In 0.2.1 it walked through the first and the last aisle in this case. The sources differ here:
+  Lüke, Heßler and Irnich (2024) walk through in the rules (p. 923), but turn around in the example
+  (p. 933).
 - Batching raises an error if an order does not fit on the cart. Before, some algorithms left the
   order out and others put it on an overfull cart.
 - Nearest neighbor item assignment always goes to the nearest location of any article that the

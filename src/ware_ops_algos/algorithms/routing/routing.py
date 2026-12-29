@@ -356,13 +356,13 @@ class MidpointRouting(HeuristicRouting):
 
         orders_lower_half, orders_upper_half = self.split_orders_by_pickzone(self.current_order, mid_point)
 
-        if orders_upper_half:
-            min_aisle_upper_part = min(pos.pick_node[0] for pos in orders_upper_half)
-        else:
-            # The first aisle is walked through even if nothing is picked in the upper half.
-            min_aisle_upper_part = float("inf")
+        if not orders_upper_half:
+            # Nothing is picked in the upper half: enter every aisle at the front and turn around.
+            while self.current_order:
+                current_source = self._process_aisle(current_source, self._get_min_aisle(), walking_up=False)
 
-        if orders_lower_half:
+        elif orders_lower_half:
+            min_aisle_upper_part = min(pos.pick_node[0] for pos in orders_upper_half)
             max_aisle_lower_part = max(pos.pick_node[0] for pos in orders_lower_half)
             min_aisle_lower_part = min(pos.pick_node[0] for pos in orders_lower_half)
 

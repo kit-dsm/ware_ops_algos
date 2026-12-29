@@ -103,7 +103,7 @@ def test_return_routing_does_not_walk_back_and_forth_in_the_last_aisle():
 
 
 @pytest.mark.parametrize("seed", range(60))
-def test_midpoint_routing_walks_through_the_first_and_the_last_aisle(seed):
+def test_midpoint_routing_walks_through_two_aisles_only_for_picks_in_the_rear_half(seed):
     warehouse, nodes = _instance(seed)
     aisles = {}
     for aisle, y in nodes:
@@ -113,6 +113,8 @@ def test_midpoint_routing_walks_through_the_first_and_the_last_aisle(seed):
     distance = 2 * warehouse.distance(START, (last, 0))
     if first == last:
         distance += 2 * warehouse.distance((last, 0), (last, max(aisles[last])))
+    elif all(y <= rear / 2 for _, y in nodes):
+        between = sorted(aisles)
     else:
         distance += 2 * warehouse.distance((first, 0), (first, rear))
     for aisle in between:
@@ -127,14 +129,21 @@ def test_midpoint_routing_walks_through_the_first_and_the_last_aisle(seed):
 def test_midpoint_routing_picks_up_to_the_middle_from_the_front(n_locations, y):
     # Location 2 of 4 is just before the middle, location 3 of 5 is exactly in the middle.
     # With (2, 1) in the same aisle, picking y from the rear would be longer.
-    nodes = [(1, 1), (2, 1), (2, y), (3, 1)]
+    nodes = [(1, 1), (2, 1), (2, y), (3, n_locations)]
     route = Warehouse(3, n_locations).route(MidpointRouting, nodes)
     assert route.distance == 2 * (1 + 2) + 2 * (n_locations + 1) + 2 * y
 
 
-def test_midpoint_routing_walks_through_two_aisles_without_picks_in_the_rear_half():
-    route = Warehouse(2, 4).route(MidpointRouting, [(1, 1), (2, 1)])
-    assert route.distance == 2 * (1 + 1) + 2 * 5
+@pytest.mark.parametrize(("warehouse", "nodes", "distance"), [
+    (Warehouse(4, 10), [(1, 2), (4, 2)], 16),
+    # The picks of MinMin item assignment in unit_F10_m5_C60_a3_36. The file has no way to the depot.
+    (Warehouse(5, 60, dist_aisle=3), [(1, 7), (1, 2), (2, 2)], 24 + 2),
+])
+def test_midpoint_routing_turns_around_if_nothing_is_picked_in_the_rear_half(warehouse, nodes, distance):
+    route = warehouse.route(MidpointRouting, nodes, gen_tour=True, gen_item_sequence=True)
+    assert route.distance == distance
+    assert max(y for _, y in route.route) == max(y for _, y in nodes)
+    assert set(route.item_sequence) == set(nodes)
 
 
 def test_largest_gap_compares_distances_and_not_positions():
