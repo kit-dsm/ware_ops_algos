@@ -1,5 +1,6 @@
 import pandas as pd
 import pytest
+from test_router_distances import START, Warehouse
 
 from ware_ops_algos.algorithms import (
     GreedyItemAssignment, MinMaxItemAssignment, MinMinItemAssignment, NearestNeighborItemAssignment,
@@ -50,3 +51,19 @@ def test_an_article_listed_twice_is_added_up(assignment, amounts):
         assert sum(pick.in_store for pick in picks if pick.pick_node == node) <= 4
     with pytest.raises(RuntimeError, match="Order 1 needs 9 of article 7, but only 8 are in stock"):
         _assign(assignment, 4, 5)
+
+
+@pytest.mark.parametrize("articles", [(1, 2), (2, 1)])
+def test_nearest_neighbor_goes_to_the_nearest_article_of_the_order(articles):
+    """From the start it is 6 to (1, 5), 7 to (4, 3) and 8 to (1, 7)."""
+    warehouse = Warehouse(4, 8)
+    storage = StorageLocations(StorageType.SCATTERED, locations=[
+        Location(x=4, y=3, article_id=1, amount=1), Location(x=1, y=7, article_id=1, amount=1),
+        Location(x=1, y=5, article_id=2, amount=1)])
+    storage.build_article_location_mapping()
+    order = Order(order_id=1, order_positions=[OrderPosition(1, article, 1) for article in articles])
+    picks = NearestNeighborItemAssignment(
+        storage, warehouse.arguments["distance_matrix"], START).solve([order]).resolved_orders[0].pick_positions
+    tour = [START, *(pick.pick_node for pick in picks), START]
+    assert tour == [START, (1, 5), (1, 7), START]
+    assert sum(map(warehouse.distance, tour, tour[1:])) == 16
