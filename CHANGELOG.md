@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - The methods with Gurobi raise an error if they find no solution. Before, they returned the
   distance 0 or no tours. `time_limit_reached` in the result says that the time ran out and a
   better solution may exist.
+- `check_solution` raises an error if all orders together take more from a location than its stock.
 
 ### Removed
 

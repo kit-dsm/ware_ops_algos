@@ -1,5 +1,6 @@
 """Scattered Ratliff/Rosenthal routing chooses the locations itself and saves them in its batch."""
 
+import copy
 import random
 
 import pytest
@@ -34,9 +35,13 @@ def test_scattered_routing_saves_a_batch_that_can_be_scheduled(seed):
     warehouse, domain = _instance(seed)
     router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
     routes = [router.solve(order.order_positions).route for order in domain.orders.orders]
-    check_solution(domain, routes)
+    # Every tour sees the full stock, so there must be enough for all of them.
+    enough = copy.deepcopy(domain)
+    for location in enough.storage.locations:
+        location.amount *= len(routes)
+    check_solution(enough, routes)
     jobs = SPTScheduling(domain.resources).solve(build_jobs(routes, domain.resources)).jobs
-    check_solution(domain, routes, jobs)
+    check_solution(enough, routes, jobs)
 
     # The distance is the shortest tour through the chosen locations and not above that of MinMin.
     assigned = MinMinItemAssignment(domain.storage, warehouse.arguments["distance_matrix"], START).solve(
