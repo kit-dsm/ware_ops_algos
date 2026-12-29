@@ -23,6 +23,16 @@ class AlgorithmSolution:
 
 @dataclass(frozen=True)
 class PickPosition:
+    """Goods of one article that are picked for one order at one location.
+
+    Attributes:
+        order_number: The `order_id` of the order.
+        article_id: The article.
+        amount: Pieces of this article that the order wants in total, from all locations.
+        pick_node: Node from which the goods are taken.
+        in_store: Pieces that are taken here. This is not the stock.
+        article_name: Name to show. The algorithms do not use it.
+    """
     order_number: int
     article_id: int
     amount: int
@@ -33,6 +43,14 @@ class PickPosition:
 
 @dataclass
 class WarehouseOrder:
+    """An order after item assignment. It says where the goods are taken from.
+
+    Attributes:
+        order_id: Number of the order.
+        due_date: As in `Order`.
+        order_date: As in `Order`.
+        pick_positions: The picks of the order.
+    """
     order_id: int
     parent_order_id: Optional[int] = None
     due_date: Optional[float] = None
@@ -42,6 +60,12 @@ class WarehouseOrder:
 
 @dataclass
 class BatchObject:
+    """Orders that are picked in one tour.
+
+    Attributes:
+        batch_id: Number of the batch.
+        orders: The orders on the cart.
+    """
     batch_id: int
     orders: list[WarehouseOrder]
 
@@ -76,6 +100,19 @@ class RouteNode(NamedTuple):
 
 @dataclass
 class Route:
+    """The tour of a picker.
+
+    A router for a given pick list does not know the batch. Set `batch` before scheduling.
+
+    Attributes:
+        distance: Length of the tour from start to end, in the unit of the layout.
+        route: Nodes in walking order, with start and end. Only with `gen_tour`. On a cross aisle,
+            nodes can be left out.
+        item_sequence: Nodes of the picks in the order in which they are picked. Two picks at one
+            node are two entries. Only with `gen_item_sequence`.
+        batch: The batch that is picked.
+        annotated_route: As `route`, but every node says if the picker walks or picks there.
+    """
     distance: float
     route: Optional[list[tuple[float, float]]] = None
     item_sequence: Optional[list] = None
@@ -121,10 +158,17 @@ class Route:
 
 @dataclass(frozen=True)
 class Job:
-    """
-    Scheduler input. Stores only what's new at this stage:
-    a stable id and the resource-dependent processing time.
-    Everything else is forwarded from the route.
+    """A tour that has to be done, with the time that it takes. `build_jobs` makes it from a route.
+
+    Attributes:
+        job_id: Number of the job.
+        processing_time: Time for walking and picking, without setup. `build_jobs` calculates it for
+            the first picker.
+        release_time: Earliest time at which the job can begin. Usually the last arrival of its
+            orders.
+        due_date: Earliest due date of its orders. Infinite if none has one.
+        n_picks: Number of picks.
+        route: The tour.
     """
     job_id: int
     processing_time: float
@@ -145,9 +189,13 @@ class Job:
 
 @dataclass(frozen=True)
 class ScheduledJob:
-    """
-    A Job placed on a picker at a concrete start/end time.
-    Performance metrics are properties.
+    """A job with a picker and a time.
+
+    Attributes:
+        job: The job. Its `processing_time` is the one of this picker.
+        picker_id: The `id` of the picker.
+        start_time: Time at which the picker starts to walk. The setup is before it.
+        end_time: Time at which the picker is back.
     """
     job: Job
     picker_id: str
