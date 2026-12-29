@@ -84,6 +84,21 @@ class Pallet:
 
 @dataclass
 class PickCart:
+    """The cart of a picker. It has boxes of the same size.
+
+    The load is measured in one or more dimensions, and a tour has to fit in all of them. A single piece
+    has to fit into one box.
+
+    Attributes:
+        n_dimension: Number of dimensions, so the length of `dimensions`.
+        capacities: Capacity of one box in each dimension, in the unit of the dimension.
+        dimensions: What is measured: pieces, orders, order lines, weight or volume. Weight and
+            volume come from the articles, in the same unit as the capacity.
+        n_boxes: Number of boxes on the cart.
+        box_can_mix_orders: If true, orders share the boxes, and only the capacity of all boxes
+            together counts. If false, a box holds goods of one order, but an order can fill several
+            boxes.
+    """
     n_dimension: Optional[int] = None
     capacities: Optional[list[float]] = None  # capa per box
     dimensions: Optional[list[DimensionType]] = None  # dimension in which we meassure box cap
@@ -93,6 +108,20 @@ class PickCart:
 
 @dataclass
 class Resource:
+    """A picker.
+
+    Attributes:
+        id: Number of the picker. It has to be unique.
+        capacity: Pieces that the picker can carry in one tour. Only the method that solves batching
+            and routing together uses it. All others use `pick_cart`.
+        speed: Distance per unit of time, for example meters per second.
+        time_per_pick: Time for one pick. A pick is one article of one order at one location, no
+            matter how many pieces.
+        pick_cart: The cart.
+        tour_setup_time: Time before every tour, for example to fetch a cart. Scheduling needs it,
+            also if it is 0.
+        current_location: Node where the picker is now.
+    """
     id: int
     capacity: Optional[int] = None
     speed: Optional[float] = None

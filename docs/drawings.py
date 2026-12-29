@@ -1,6 +1,6 @@
 """Draws tours in a warehouse as SVG. The tours come from the routers."""
 
-NAVY, PICK, GREEN, PANEL = "#002d4c", "#b7fff5", "#276738", "#eef1f3"
+NAVY, PICK, GREEN, PANEL, GRAY = "#002d4c", "#b7fff5", "#276738", "#eef1f3", "#9aa7b1"
 FONT = "Arial, Liberation Sans, sans-serif"
 AISLE, ROW, RACK, LANE, BORDER = 46, 27, 21, 4, 14  # sizes in pixels
 
@@ -55,6 +55,21 @@ def _line(route, position, lane):
     return path
 
 
+def text(x, y, content, anchor="start", size=13, bold=False):
+    weight = ' font-weight="bold"' if bold else ""
+    return (f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-size="{size}"{weight} '
+            f'fill="{NAVY}">{content}</text>')
+
+
+def _way(points, color, width):
+    return (f'<path d="M{"L".join(f"{x} {y}" for x, y in points)}" fill="none" stroke="{color}" '
+            f'stroke-width="{width}"/>')
+
+
+def _dot(point, radius, color):
+    return f'<circle cx="{point[0]}" cy="{point[1]}" r="{radius}" fill="{color}"/>'
+
+
 def _columns(n_aisles, u_shape):
     """Where the picker walks, where the racks stand, and where the last rack ends."""
     if not u_shape:
@@ -68,13 +83,17 @@ def _columns(n_aisles, u_shape):
     return lanes, racks, racks[-1] + RACK / 2
 
 
-def panel(title, note, n_aisles, n_locations, picks, route, u_shape=False):
+def panel(title, note, n_aisles, n_locations, picks, route=None, u_shape=False,
+          labels=None, network=None, way=(), side=(0, "")):
     """One warehouse with a tour. `picks` maps a location to its color.
 
-    With `u_shape`, two lanes are one aisle with racks on the outside.
+    With `u_shape`, two lanes are one aisle with racks on the outside. `labels` maps a location to a
+    text, `network` is a graph to draw, `way` are nodes to mark in it. `side` is the width and the
+    content of a part to the right of the warehouse.
     """
     lanes, racks, end = _columns(n_aisles, u_shape)
-    width = end + BORDER + 16
+    warehouse = end + BORDER + 16
+    width = warehouse + side[0]
     top = BORDER + 46
     front = top + n_locations * ROW + 10
     height = front + 34
@@ -92,8 +111,20 @@ def panel(title, note, n_aisles, n_locations, picks, route, u_shape=False):
             middle = position((aisle, y))[1]
             parts.append(f'<rect x="{racks[aisle - 1] - RACK / 2}" y="{middle - RACK / 2}" width="{RACK}" '
                          f'height="{RACK}" fill="{picks.get((aisle, y), "white")}" stroke="{NAVY}" stroke-width="2"/>')
-    parts.append(f'<path d="{_tour(route, position)}" fill="none" stroke="{NAVY}" stroke-width="2" '
-                 'stroke-dasharray="7 3.5"/>')
+            if labels and (aisle, y) in labels:
+                parts.append(text(racks[aisle - 1], middle + 4.5, labels[aisle, y], "middle"))
+    if network:
+        inside = [node for node in network if node[1] >= 0]  # the start point covers its node
+        parts += [_way([position(a), position(b)], GRAY, 1.5) for a, b in network.subgraph(inside).edges]
+        parts += [_dot(position(node), 2.5, GRAY) for node in inside]
+    if way:
+        parts.append(_way([position(node) for node in way], GREEN, 3))
+        parts += [_dot(position(node), 5, GREEN) for node in (way[0], way[-1])]
+    if route:
+        parts.append(f'<path d="{_tour(route, position)}" fill="none" stroke="{NAVY}" stroke-width="2" '
+                     'stroke-dasharray="7 3.5"/>')
+    if side[0]:
+        parts.append(f'<g transform="translate({warehouse} 0)">{side[1]}</g>')
     x, y = position((1, 0))
     parts.append(f'<rect x="{x - 10}" y="{y - 8}" width="20" height="20" fill="white" stroke="{NAVY}" stroke-width="2"/>')
     parts.append(f'<text x="{width - BORDER - 6}" y="{height - 13}" text-anchor="end" font-size="13" '

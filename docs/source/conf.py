@@ -7,6 +7,7 @@ import pypandoc
 
 sys.path.insert(0, os.path.abspath("../../src"))
 sys.path.insert(0, os.path.abspath(".."))
+sys.path.insert(0, os.path.abspath("../../examples"))
 pandoc_dir = os.path.dirname(pypandoc.get_pandoc_path())
 os.environ["PATH"] = pandoc_dir + os.pathsep + os.environ.get("PATH", "")
 
@@ -34,6 +35,8 @@ html_logo = "_static/favicon.png"
 html_favicon = "_static/favicon.svg"
 
 nbsphinx_execute = "never"
+napoleon_use_ivar = True
+napoleon_attr_annotations = False
 
 default_role = "code"
 add_module_names = False
@@ -44,8 +47,10 @@ autodoc_default_options = {
 }
 
 
-def _hide_router_arguments(app, what, name, obj, options, signature, return_annotation):
-    if what == "class" and name.startswith("ware_ops_algos.algorithms.routing.routing."):
+def _hide_arguments(app, what, name, obj, options, signature, return_annotation):
+    if what == "class" and name.startswith((
+            "ware_ops_algos.algorithms.routing.routing.",
+            "ware_ops_algos.algorithms.algorithm_interfaces.", "ware_ops_algos.domain_models.")):
         return "", return_annotation
 
 
@@ -53,4 +58,4 @@ def setup(app):
     import make_drawings
 
     make_drawings.write(Path(__file__).parent / "_generated")
-    app.connect("autodoc-process-signature", _hide_router_arguments)
+    app.connect("autodoc-process-signature", _hide_arguments)
