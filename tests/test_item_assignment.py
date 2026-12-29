@@ -1,6 +1,6 @@
 import pandas as pd
 import pytest
-from test_router_distances import START, Warehouse
+from example_warehouse import START, Warehouse
 
 from ware_ops_algos.algorithms import (
     GreedyItemAssignment, MinMaxItemAssignment, MinMinItemAssignment, NearestNeighborItemAssignment,

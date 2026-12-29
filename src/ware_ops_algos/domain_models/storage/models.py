@@ -44,6 +44,15 @@ class StorageLocation:
 
 @dataclass
 class Location:
+    """Goods of one article at one node. Several articles at a node are several locations.
+
+    Attributes:
+        x: First part of the node from which the picker takes the goods. With parallel aisles, the
+            aisle.
+        y: Second part of this node. With parallel aisles, the number of the location in the aisle.
+        article_id: The article that lies here.
+        amount: Pieces in stock.
+    """
     x: int | float
     y: int | float
     article_id: int
@@ -52,6 +61,16 @@ class Location:
 
 @dataclass
 class StorageLocations(BaseDomainObject):
+    """All goods in the warehouse.
+
+    Call `build_article_location_mapping()` after the locations are set. Item assignment needs it.
+
+    Attributes:
+        tpe: `DEDICATED` if every article has one location, `SCATTERED` if it can have several.
+        locations: All locations with goods.
+        article_location_mapping: The locations of every article. Created by
+            `build_article_location_mapping()`.
+    """
     tpe: StorageType
     locations: Optional[list[Location]] = None
     storage_slots: Optional[list[StorageLocation]] = None

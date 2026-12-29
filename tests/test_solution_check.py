@@ -5,7 +5,7 @@ from dataclasses import replace
 from itertools import product
 
 import pytest
-from test_router_distances import START, Warehouse
+from example_warehouse import START, Warehouse
 
 from ware_ops_algos.algorithms import (
     BatchObject, ClarkAndWrightBatching, ClosestToDepotSeed, DueDateBatching, EDDScheduling,
@@ -101,6 +101,9 @@ def test_solutions_of_the_algorithms_pass(assignment, batching):
         seed = 1000 * ASSIGNMENTS.index(assignment) + 100 * BATCHINGS.index(batching) + number
         warehouse, domain = _random_domain(seed)
         routes = _routes(warehouse, domain, assignment, batching, router, full_route)
+        # Item assignment sees the full stock for every order, so there must be enough for all.
+        for location in domain.storage.locations:
+            location.amount *= len(domain.orders.orders)
         check_solution(domain, routes)
         jobs = build_jobs(routes, domain.resources)
         for scheduler in SCHEDULERS:
@@ -145,6 +148,28 @@ def test_wrong_goods_are_found(change, message):
     domain, routes, _ = _small()
     with pytest.raises(ValueError, match=message):
         check_solution(domain, [_change_picks(routes[0], change), routes[1]])
+
+
+def _shirts(stock):
+    """Two orders of 3 shirts each, which are on two tours."""
+    warehouse = Warehouse(3, 5)
+    cart = PickCart(1, [3], [DimensionType.ITEMS], n_boxes=1, box_can_mix_orders=True)
+    domain = _domain(
+        warehouse, [Article(1, weight=1)], stock,
+        [Order(i, due_date=1, order_date=0, order_positions=[OrderPosition(i, 1, 3)]) for i in (1, 2)],
+        [Resource(0, speed=1, time_per_pick=5, tour_setup_time=10, pick_cart=cart)])
+    return domain, _routes(warehouse, domain, GreedyItemAssignment, OrderNrFifoBatching, SShapeRouting, True)
+
+
+def test_orders_together_do_not_take_more_than_the_stock():
+    domain, routes = _shirts([Location(1, 2, 1, 3)])
+    assert len(routes) == 2
+    message = r"^6 of article 1 are taken from \(1, 2\), but the stock is 3$"
+    with pytest.raises(ValueError, match=message):
+        check_solution(domain, routes)
+    # Two records of the same location count together.
+    domain.storage.locations.append(Location(1, 2, 1, 3))
+    check_solution(domain, routes)
 
 
 def test_an_overfull_cart_is_found():

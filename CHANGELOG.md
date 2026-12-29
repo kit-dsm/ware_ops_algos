@@ -3,6 +3,28 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new minor version
 (0.x) may change the interface and a new patch version (0.x.y) only corrects errors.
 
+## Unreleased
+
+### Changed
+
+- The methods with Gurobi raise an error if they find no solution. Before, they returned the
+  distance 0 or no tours. `time_limit_reached` in the result says that the time ran out and a
+  better solution may exist.
+- `check_solution` raises an error if all orders together take more from a location than its stock.
+
+### Removed
+
+- `ExactTSPRoutingTime` and `ExactTSPRoutingMaxCompletionTime`. The first one
+  returned a time as the distance and left out picks at the same location. The second one always
+  failed.
+- `ExactTSPBatchingAndRoutingDistance` and `ExactTSPBatchingAndRoutingMaxCompletionTime`. They always
+  failed.
+
+### Fixed
+
+- A router can solve several tours without `reset_parameters()` in between. Before, some routers
+  added the distances of the tours.
+
 ## 0.3.0 (2026-12-29)
 
 Results with Midpoint routing and with nearest neighbor item assignment change.
