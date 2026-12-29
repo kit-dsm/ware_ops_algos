@@ -24,7 +24,7 @@ def check_solution(domain: BaseWarehouseDomain, routes: list[Route],
     """Raise ``ValueError`` with everything that makes the solution impossible.
 
     Every route needs its batch. The schedule is checked only if ``jobs`` is given.
-    A late order is a result and not an error. Orders that take the same stock are not noticed.
+    A late order is a result and not an error.
     """
     if any(route.batch is None for route in routes):
         raise ValueError("a tour has no batch")
@@ -46,21 +46,29 @@ def check_solution(domain: BaseWarehouseDomain, routes: list[Route],
 
 
 def _goods(domain: BaseWarehouseDomain, routes: list[Route]) -> Iterator[str]:
-    """The pieces that are picked add up to the orders and lie where they are picked."""
+    """The pieces that are picked add up to the orders, and the stock where they lie is enough."""
     missing = defaultdict(Counter)
     for order in domain.orders.orders:
         for position in order.order_positions:
             missing[order.order_id][position.article_id] += position.amount
-    stored = {((location.x, location.y), location.article_id)
-              for location in domain.storage.locations}
+    stock = Counter()
+    for location in domain.storage.locations:
+        stock[(location.x, location.y), location.article_id] += location.amount
+    taken = Counter()
     for route in routes:
         for order in route.batch.orders:
             for pick in order.pick_positions:
                 missing[order.order_id][pick.article_id] -= pick.in_store
                 if pick.in_store < 0:
                     yield f"order {order.order_id}: {pick.in_store} of article {pick.article_id} picked"
-                if (tuple(pick.pick_node), pick.article_id) not in stored:
+                place = tuple(pick.pick_node), pick.article_id
+                taken[place] += pick.in_store
+                if place not in stock:
                     yield f"order {order.order_id}: article {pick.article_id} is not at {pick.pick_node}"
+    for (node, article_id), amount in taken.items():
+        if (node, article_id) in stock and amount > stock[node, article_id]:
+            yield (f"{amount} of article {article_id} are taken from {node}, "
+                   f"but the stock is {stock[node, article_id]}")
     for order_id, amounts in missing.items():
         for article_id, amount in amounts.items():
             if amount:
