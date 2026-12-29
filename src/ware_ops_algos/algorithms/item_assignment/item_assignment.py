@@ -1,5 +1,6 @@
 from abc import abstractmethod
 from copy import deepcopy
+from dataclasses import replace
 from typing import Type, Callable
 
 import numpy as np
@@ -22,6 +23,15 @@ class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         pass
+
+    @staticmethod
+    def _add_up_articles(order: Order) -> Order:
+        """Joins the order lines of the same article to one line with the sum of their quantities."""
+        positions = {}
+        for pos in order.order_positions:
+            known = positions.get(pos.article_id)
+            positions[pos.article_id] = replace(known, amount=known.amount + pos.amount) if known else pos
+        return replace(order, order_positions=list(positions.values()))
 
     @staticmethod
     def _check_stock(order: Order, article_id: int, demand: int, found: int) -> None:
@@ -52,7 +62,7 @@ class GreedyItemAssignment(ItemAssignment):
         }
 
         warehouse_orders = []
-        for order in orders:
+        for order in map(self._add_up_articles, orders):
             resolved = []
             for pos in order.order_positions:
                 sorted_locs = self._location_lookup[pos.article_id]
@@ -132,7 +142,7 @@ class NearestNeighborItemAssignment(ItemAssignment):
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         orders = deepcopy(input_data)
         warehouse_orders = []
-        for order in orders:
+        for order in map(self._add_up_articles, orders):
             resolved = self._select_for_order(order)
             warehouse_orders.append(WarehouseOrder(order_id=order.order_id,
                                                    parent_order_id=order.parent_order_id,
@@ -203,7 +213,7 @@ class PriorityItemAssignment(ItemAssignment):
         orders = deepcopy(input_data)
         warehouse_orders = []
 
-        for order in orders:
+        for order in map(self._add_up_articles, orders):
             pick_positions = self._select_for_order(order)
             warehouse_orders.append(WarehouseOrder(
                 order_id=order.order_id,

@@ -3,27 +3,50 @@ import pytest
 
 from ware_ops_algos.algorithms import (
     GreedyItemAssignment, MinMaxItemAssignment, MinMinItemAssignment, NearestNeighborItemAssignment,
+    NearestNeighbourhoodRouting, SinglePositionItemAssignment,
 )
 from ware_ops_algos.domain_models import Location, Order, OrderPosition, StorageLocations, StorageType
 
+ASSIGNMENTS = pytest.mark.parametrize("assignment", [
+    GreedyItemAssignment, NearestNeighborItemAssignment, MinMinItemAssignment, MinMaxItemAssignment,
+    SinglePositionItemAssignment])
 NODES = [(0, 0), (1, 1), (1, 2)]
 
 
-def _assign(assignment, amount):
+def _assign(assignment, *amounts):
     """An article with 4 pieces at each of two locations."""
     storage = StorageLocations(StorageType.SCATTERED, locations=[
         Location(x=x, y=y, article_id=7, amount=4) for x, y in NODES[1:]])
     storage.build_article_location_mapping()
     distances = pd.DataFrame([[abs(a[0] - b[0]) + abs(a[1] - b[1]) for b in NODES] for a in NODES])
     distances.index = distances.columns = pd.Index(NODES, tupleize_cols=False)
-    options = {} if assignment is GreedyItemAssignment else {"distance_matrix": distances, "start_node": (0, 0)}
-    order = Order(order_id=1, order_positions=[OrderPosition(order_number=1, article_id=7, amount=amount)])
+    options = {
+        GreedyItemAssignment: {},
+        SinglePositionItemAssignment: dict(
+            distance_matrix=distances, routing_class=NearestNeighbourhoodRouting,
+            routing_class_kwargs=dict(
+                start_node=(0, 0), end_node=(0, 0), closest_node_to_start=(0, 0),
+                min_aisle_position=0, max_aisle_position=3, distance_matrix=distances,
+                predecessor_matrix=None, picker=[])),
+    }.get(assignment, dict(distance_matrix=distances, start_node=(0, 0)))
+    order = Order(order_id=1, order_positions=[
+        OrderPosition(order_number=1, article_id=7, amount=amount) for amount in amounts])
     return assignment(storage, **options).solve([order]).resolved_orders[0].pick_positions
 
 
-@pytest.mark.parametrize("assignment", [
-    GreedyItemAssignment, NearestNeighborItemAssignment, MinMinItemAssignment, MinMaxItemAssignment])
+@ASSIGNMENTS
 def test_missing_stock_is_an_error(assignment):
     assert sum(pick.in_store for pick in _assign(assignment, 8)) == 8
     with pytest.raises(RuntimeError, match="Order 1 needs 9 of article 7, but only 8 are in stock"):
         _assign(assignment, 9)
+
+
+@ASSIGNMENTS
+@pytest.mark.parametrize("amounts", [(3, 2), (2, 3), (4, 4)])
+def test_an_article_listed_twice_is_added_up(assignment, amounts):
+    picks = _assign(assignment, *amounts)
+    assert sum(pick.in_store for pick in picks) == sum(amounts)
+    for node in NODES[1:]:
+        assert sum(pick.in_store for pick in picks if pick.pick_node == node) <= 4
+    with pytest.raises(RuntimeError, match="Order 1 needs 9 of article 7, but only 8 are in stock"):
+        _assign(assignment, 4, 5)
