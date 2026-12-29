@@ -197,8 +197,8 @@ def nodes(example):
     entry, start = network.closest_node_to_start, network.start_node
     notes = [text(columns[a], 66, f"aisle {a}", "middle", 12) for a in aisles]
     notes += [
-        _label(last + 24, rows[rear] - 2, f"max_aisle_position = {rear}", "rear cross aisle"),
-        _label(last + 24, rows[front] - 2, f"min_aisle_position = {front}", "front cross aisle"),
+        _label(last + 32, rows[rear] - 2, f"max_aisle_position = {rear}", "rear cross aisle"),
+        _label(last + 32, rows[front] - 2, f"min_aisle_position = {front}", "front cross aisle"),
         _label(first - 24, rows[front] - 2, "closest_node_to_start", f"node {entry}", "end"),
         _label(first - 24, rows[start[1]] - 2, "start_node, end_node", f"node {start}", "end"),
         _label(first - 24, rows[2] - 2, "storage location", f"node {(aisles[0], 2)}", "end"),
