@@ -6,12 +6,13 @@ from abc import ABC
 from gurobipy import *
 import gurobipy as gp
 
-from ware_ops_algos.algorithms.algorithm_interfaces import RoutingSolution, Route, CombinedRoutingSolution, PickPosition, \
-    WarehouseOrder, BatchObject
+from ware_ops_algos.algorithms.algorithm_interfaces import (
+    BatchObject, CombinedRoutingSolution, Route, WarehouseOrder,
+)
 # from ware_ops_algos.algorithms.batching.batching_utils import build_pick_lists
 from ware_ops_algos.domain_models import Resource
 
-from ware_ops_algos.algorithms.routing import Routing
+from ware_ops_algos.algorithms.routing.routing import Routing, check_solved
 
 
 class RoutingBatchingAssigning(Routing, ABC):
@@ -138,425 +139,6 @@ class RoutingBatchingAssigning(Routing, ABC):
                 break
 
 
-class ExactTSPBatchingAndRoutingDistance(RoutingBatchingAssigning, ABC):
-    """
-    Implements the exact routing algorithm for the Traveling Salesman Problem (TSP) with batching.
-    This class extends ExactTSPRouting to handle batching of orders.
-    """
-
-    def __init__(self, start_node, end_node, distance_matrix, predecessor_matrix, picker, gen_tour, gen_item_sequence, big_m, **kwargs):
-        super().__init__(start_node, end_node, distance_matrix, predecessor_matrix, picker,
-                         gen_tour, gen_item_sequence, **kwargs)
-
-        self.big_m = big_m
-        self.routing_algo = 'ExactTSPBatchingAndRouting'
-        self.mdl = gp.Model(self.routing_algo)
-
-    def _run(self, pick_list: list[PickPosition] = None):
-
-        """Generates the route for the exact routing algorithm from solution variables."""
-
-        self.pick_list = pick_list
-
-        start_time = time.time()
-        self._set_routing_parameters()
-        self._set_decision_variables()
-        self._set_objective()
-        self._set_constraints()
-
-        if self.time_limit is not None:
-            self.mdl.Params.TimeLimit = self.time_limit
-        self.mdl.optimize()
-
-        execution_time = time.time() - start_time
-        routes = []
-        if self.mdl.status == GRB.OPTIMAL or (self.time_limit and self.mdl.SolCount > 0):
-            self.solution = {
-                'picker': {}
-            }
-            for p in self.picker_id:
-                self.solution['picker'][p] = {'batches': {}}
-                for b in self.set_batch_numbers:
-                    if self.w[b, p].x > 0.5:  # aktivierte Zuordnung
-
-                        self.construct_route_and_sequence(b)
-                        # self.distance_per_batch[b] = self.C_bp[b, p].x
-                        # Speichern
-                        self.solution['picker'][p]['batches'][b] = {
-                            'order_in_batch': [o for o in self.set_order_numbers if self.y[o, b].x > 0.5],
-                            'item_sequence': self.item_sequence,
-                            'route': self.route,
-                            'distance': self.C_bp[b, p].x,  # optional: du kannst hier auch die echte Distanz berechnen
-                            'execution_time': execution_time
-                        }
-                        self.distance = self.C_bp[b, p].x
-
-                        route = Route(route=self.route, item_sequence=self.item_sequence, distance=self.distance,
-                                      order_numbers=[o for o in self.set_order_numbers if self.y[o, b].x > 0.5])
-                        routes.append(route)
-
-            return CombinedRoutingSolution(algo_name=self.algo_name, routes=routes)
-        else:
-            self.solution = {'status': 'infeasible', 'message': 'No optimal solution found.'}
-            print("No optimal solution found. Status:", self.mdl.status)
-        sol = CombinedRoutingSolution(routes=routes, algo_name=self.algo_name)
-        return sol
-
-
-
-    def _set_routing_parameters(self):
-        """Sets the parameters for the exact routing algorithm."""
-
-        self.list_item_pick_locations = [item.pick_node for item in self.pick_list]
-        self.list_item_numbers = [item.article_id for item in self.pick_list]
-        self.list_item_amounts = [item.amount for item in self.pick_list]
-        self.list_order_numbers = [item.order_number for item in self.pick_list]
-
-        self.set_order_numbers = set(self.list_order_numbers)
-        self.set_batch_numbers = range(len(self.set_order_numbers))
-
-        self.len_item_numbers = len(self.list_item_numbers)
-
-        self.range_item_number = range(self.len_item_numbers)
-
-
-        self.picker_id =  [p.id for p in self.picker]
-        self.picker_capa = [p.capacity for p in self.picker]
-        self.picker_speed = [p.speed for p in self.picker]
-
-        # Amount items in each order
-        df = pd.DataFrame([{
-            'order_number': item.order_number,
-            'amount': item.amount
-        } for item in self.pick_list])
-
-        self.s_i = df.groupby('order_number')['amount'].sum().to_dict()
-
-        # Travel time cost
-        self.c = {(i, j, p.id): self.distance_matrix[self.list_item_pick_locations[i]][self.list_item_pick_locations[j]]
-                    for i in self.range_item_number for j in self.range_item_number for p in self.picker}
-        self.c_start = { (j, p.id): self.distance_matrix[self.start_node][self.list_item_pick_locations[j]]
-                        for j in self.range_item_number for p in self.picker}
-        self.c_end = { (j, p.id): self.distance_matrix[self.list_item_pick_locations[j]][self.end_node]
-                        for j in self.range_item_number for p in self.picker}
-
-        self.u_i_j = {i: {j: self.list_item_amounts[j]
-        if self.list_item_numbers[j] in self.list_item_numbers and self.list_order_numbers[j] == i
-        else 0 for j in self.range_item_number} for i in self.set_order_numbers}
-
-        print()
-
-
-    def _set_decision_variables(self):
-        """Set the decision variables for the exact routing model."""
-        self.x = self.mdl.addVars(self.range_item_number, self.range_item_number, self.set_batch_numbers, vtype=GRB.BINARY, name="x")
-        self.x_start = self.mdl.addVars(self.range_item_number, self.set_batch_numbers,vtype=GRB.BINARY, name="x0j")
-        self.x_end = self.mdl.addVars(self.range_item_number, self.set_batch_numbers,vtype=GRB.BINARY, name="xj0")
-        self.w = self.mdl.addVars(self.set_batch_numbers, self.picker_id, vtype=GRB.BINARY, name="w")
-        self.T = self.mdl.addVars(self.range_item_number, self.set_batch_numbers, self.picker_id, vtype=GRB.CONTINUOUS, name="T")
-        self.y = self.mdl.addVars(self.set_order_numbers, self.range_item_number, vtype=GRB.BINARY, name="y")
-        self.z = self.mdl.addVars(self.range_item_number, self.set_batch_numbers,vtype=GRB.BINARY, name="z")
-        self.C_bp = self.mdl.addVars(self.set_batch_numbers, self.picker_id, vtype=GRB.CONTINUOUS, lb=0, name="C_bp")
-        self.C_max = self.mdl.addVar(lb=0, vtype=GRB.CONTINUOUS, name="C_max")
-        self.C_max_p = self.mdl.addVars(self.picker_id, vtype=GRB.CONTINUOUS, lb=0, name="C_max_p")
-
-        #self.help = self.mdl.addVar(vtype=GRB.BINARY, name="help")
-
-    def _set_objective(self):
-        self.mdl.setObjective(gp.quicksum(self.distance_matrix[self.start_node][self.list_item_pick_locations[j]] * self.x_start[j, b]
-                                          for j in self.range_item_number for b in self.set_batch_numbers) +
-                              gp.quicksum(self.distance_matrix[self.list_item_pick_locations[j]][self.end_node] * self.x_end[j, b]
-                                          for j in self.range_item_number for b in self.set_batch_numbers) +
-                                gp.quicksum(self.distance_matrix[self.list_item_pick_locations[i]][self.list_item_pick_locations[j]] * self.x[i, j, b]
-                                            for i in self.range_item_number for j in self.range_item_number for b in self.set_batch_numbers if i != j)+
-                              gp.quicksum(self.C_max_p[p] * 0.001 for p in self.picker_id), GRB.MINIMIZE)
-
-    def _set_constraints(self):
-        """Set the constraints for the exact routing model."""
-        # Each item is picked exactly once
-        for j in self.range_item_number:
-            self.mdl.addConstr(gp.quicksum(gp.quicksum(
-                self.x[i, j, b]
-                for i in self.range_item_number if i != j) + self.x_start[j, b]  for b in self.set_batch_numbers)
-                               == 1)
-            self.mdl.addConstr(gp.quicksum(gp.quicksum(
-                self.x[j, i, b]
-                 for i in self.range_item_number if i != j) + self.x_end[j, b] for b in self.set_batch_numbers)
-                               == 1)
-
-        # # Each item is connected to the next item in the batch
-        for j in self.range_item_number:
-            for b in self.set_batch_numbers:
-                self.mdl.addConstr(
-                    gp.quicksum(self.x[j, i, b] for i in self.range_item_number if i != j) + self.x_end[j, b]
-                    == gp.quicksum(self.x[i, j, b] for i in self.range_item_number if i != j) + self.x_start[j, b])
-
-        for b in self.set_batch_numbers:
-            self.mdl.addConstr(gp.quicksum(self.w[b, p] for p in self.picker_id) <= 1)
-
-            for i in self.set_order_numbers:
-                self.mdl.addConstr(gp.quicksum(self.y[i, b] for i in self.set_order_numbers) <= self.big_m * gp.quicksum(self.w[b, p] for p in self.picker_id))
-        # Only one starting and one ending point per batch
-        for b in self.set_batch_numbers:
-            self.mdl.addConstr(gp.quicksum(self.x_start[j, b] for j in self.range_item_number) == gp.quicksum(self.w[b, p] for p in self.picker_id))
-            self.mdl.addConstr(gp.quicksum(self.x_end[j, b] for j in self.range_item_number) == gp.quicksum(self.w[b, p] for p in self.picker_id))
-            # self.mdl.addConstr(gp.quicksum(gp.quicksum(self.x_end[j, b, p] for j in self.range_item_number) for p in self.picker_id) == 1)
-
-        # Each order is assigned to one batch
-        for o in self.set_order_numbers:
-            self.mdl.addConstr(gp.quicksum(self.y[o, b] for b in self.set_batch_numbers) == 1)
-
-        # Start/Ende nur, wenn Auftrag im Batch ist
-        for b in self.set_batch_numbers:
-            for o in self.set_order_numbers:
-                self.mdl.addConstr(gp.quicksum(self.x_start[j, b] for j in self.range_item_number if self.u_i_j[o][j] > 0) <= self.y[o, b])
-                self.mdl.addConstr(gp.quicksum(self.x_end[j, b] for j in self.range_item_number if self.u_i_j[o][j] > 0) <= self.y[o, b])
-
-        # Artikelzuordnung auf Batches konsistent mit Aufträgen
-        for b in self.set_batch_numbers:
-            for o in self.set_order_numbers:
-                self.mdl.addConstr(gp.quicksum(self.u_i_j[o][j] * self.z[j, b] for j in self.range_item_number) == self.s_i[o] * self.y[o, b])
-
-        # Routingkanten dürfen nur existieren, wenn Artikel im Batch
-        for b in self.set_batch_numbers:
-            for j1 in self.range_item_number:
-                self.mdl.addConstr(gp.quicksum(self.x[j1, j2, b] for j2 in self.range_item_number if j1 != j2) <= self.z[j1, b])
-
-            for j2 in self.range_item_number:
-                self.mdl.addConstr(gp.quicksum(self.x[j1, j2, b] for j1 in self.range_item_number if j1 != j2) <= self.z[j2, b])
-
-        # Kapazitätsbeschränkung pro Picker
-        for index_p, p in enumerate(self.picker_id):
-            for b in self.set_batch_numbers:
-                self.mdl.addConstr(gp.quicksum(self.s_i[i] * self.y[i, b] * self.w[b, p] for i in self.set_order_numbers) <= self.picker_capa[index_p])
-
-        # Zeitplanung (Reisedauer)
-        for j1 in self.range_item_number:
-            for j2 in self.range_item_number:
-                for b in self.set_batch_numbers:
-                    for p in self.picker_id:
-                        self.mdl.addConstr(self.T[j1, b, p] + self.distance_matrix.at[self.list_item_pick_locations[j1], self.list_item_pick_locations[j2]] <= self.T[j2, b, p] + self.big_m * (1 - self.x[j1, j2, b] * self.w[b, p]))
-
-        # Start- und Endzeit pro Picker und Batch
-        for j in self.range_item_number:
-            for b in self.set_batch_numbers:
-                for p in self.picker_id:
-                    # Start time
-                    self.mdl.addConstr(self.distance_matrix[self.start_node][self.list_item_pick_locations[j]] * self.x_start[j, b] * self.w[b, p] <= self.T[j, b, p])
-                    # End time
-                    self.mdl.addConstr(self.T[j, b, p] + self.distance_matrix[self.list_item_pick_locations[j]][self.end_node] * self.x_end[j, b] * self.w[b, p] <= self.C_bp[b, p])
-
-
-        # Abschlusszeiten aggregieren
-        for p in self.picker_id:
-            self.mdl.addConstr(self.C_max_p[p] >= gp.quicksum(self.C_bp[b, p] for b in self.set_batch_numbers))
-            #self.mdl.addConstr(self.C_max >= self.C_max_p[p])
-
-class ExactTSPBatchingAndRoutingMaxCompletionTime(RoutingBatchingAssigning):
-    """
-    Implements the exact routing algorithm for the Traveling Salesman Problem (TSP) with batching.
-    This class extends ExactTSPRouting to handle batching of orders.
-    """
-
-    def __init__(self, start_node, end_node, distance_matrix, predecessor_matrix,
-                 picker, gen_tour, gen_item_sequence, big_m: int, **kwargs):
-        super().__init__(start_node, end_node, distance_matrix, predecessor_matrix,
-                         picker, gen_tour, gen_item_sequence, **kwargs)
-
-        self.algo_name = 'ExactTSPBatchingAndRouting'
-        self.mdl = gp.Model(self.algo_name)
-
-        self.big_m = big_m
-
-
-
-    def _run(self, pick_list: list[PickPosition] = None):
-
-        """Generates the route for the exact routing algorithm from solution variables."""
-
-        self.pick_list = pick_list
-
-        start_time = time.time()
-        self._set_routing_parameters()
-        self._set_decision_variables()
-        self._set_objective()
-        self._set_constraints()
-        if self.time_limit is not None:
-            self.mdl.Params.TimeLimit = self.time_limit
-        self.mdl.optimize()
-
-        execution_time = time.time() - start_time
-
-        if self.mdl.status == GRB.OPTIMAL or (self.time_limit and self.mdl.SolCount > 0):
-            self.solution = {
-                'picker': {}
-            }
-            for p in self.picker_id:
-                self.solution['picker'][p] = {'batches': {}}
-                for b in self.set_batch_numbers:
-                    if self.w[b, p].x > 0.5:  # aktivierte Zuordnung
-
-                        self.construct_route_and_sequence(b)
-                        # self.distance_per_batch[b] = self.C_bp[b, p].x
-                        # Speichern
-                        self.solution['picker'][p]['batches'][b] = {
-                            'order_in_batch': [o for o in self.set_order_numbers if self.y[o, b].x > 0.5],
-                            'item_sequence': self.item_sequence,
-                            'route': self.route,
-                            'distance': self.C_bp[b, p].x,  # optional: du kannst hier auch die echte Distanz berechnen
-                            'execution_time': execution_time
-                        }
-            print(self.solution)
-        else:
-            self.solution = {'status': 'infeasible', 'message': 'No optimal solution found.'}
-            print("No optimal solution found. Status:", self.mdl.status)
-
-
-    def _set_routing_parameters(self):
-        """Sets the parameters for the exact routing algorithm."""
-
-        self.list_item_pick_locations = [item.pick_node for item in self.pick_list]
-        self.list_item_numbers = [item.article_id for item in self.pick_list]
-        self.list_item_amounts = [item.amount for item in self.pick_list]
-        self.list_order_numbers = [item.order_number for item in self.pick_list]
-
-        self.set_order_numbers = set(self.list_order_numbers)
-        self.set_batch_numbers = range(len(self.set_order_numbers))
-        self.order_to_batch = {o: b for b, o in enumerate(self.set_order_numbers)}
-
-        self.len_item_numbers = len(self.list_item_numbers)
-
-        self.range_item_number = range(self.len_item_numbers)
-
-
-        self.picker_id =  [p.id for p in self.picker]
-        self.picker_capa = [p.capacity for p in self.picker]
-        self.picker_speed = [p.speed for p in self.picker]
-
-        # Amount items in each order
-        df = pd.DataFrame([{
-            'order_number': item.order_number,
-            'amount': item.amount
-        } for item in self.pick_list])
-
-        self.s_i = df.groupby('order_number')['amount'].sum().to_dict()
-
-        # Travel time cost
-        self.c = {(i, j, p.id): self.distance_matrix[self.list_item_pick_locations[i]][self.list_item_pick_locations[j]] / p.speed
-                    for i in self.range_item_number for j in self.range_item_number for p in self.picker}
-        self.c_start = { (j, p.id): self.distance_matrix[self.start_node][self.list_item_pick_locations[j]] / p.speed
-                        for j in self.range_item_number for p in self.picker}
-        self.c_end = { (j, p.id): self.distance_matrix[self.list_item_pick_locations[j]][self.end_node] / p.speed
-                        for j in self.range_item_number for p in self.picker}
-
-        self.u_i_j = {i: {j: self.list_item_amounts[j]
-            if self.list_item_numbers[j] in self.list_item_numbers and self.list_order_numbers[j] == i
-            else 0 for j in self.range_item_number} for i in self.set_order_numbers}
-
-    def _set_decision_variables(self):
-        """Set the decision variables for the exact routing model."""
-        self.x = self.mdl.addVars(self.range_item_number, self.range_item_number, self.set_batch_numbers, vtype=GRB.BINARY, name="x")
-        self.x_start = self.mdl.addVars(self.range_item_number, self.set_batch_numbers,vtype=GRB.BINARY, name="x0j")
-        self.x_end = self.mdl.addVars(self.range_item_number, self.set_batch_numbers,vtype=GRB.BINARY, name="xj0")
-        self.w = self.mdl.addVars(self.set_batch_numbers, self.picker_id, vtype=GRB.BINARY, name="w")
-        self.T = self.mdl.addVars(self.range_item_number, self.set_batch_numbers, self.picker_id, vtype=GRB.CONTINUOUS, name="T")
-        self.y = self.mdl.addVars(self.set_order_numbers, self.range_item_number, vtype=GRB.BINARY, name="y")
-        self.z = self.mdl.addVars(self.range_item_number, self.set_batch_numbers,vtype=GRB.BINARY, name="z")
-        self.C_bp = self.mdl.addVars(self.set_batch_numbers, self.picker_id, vtype=GRB.CONTINUOUS, lb=0, name="C_bp")
-        self.C_max = self.mdl.addVar(lb=0, vtype=GRB.CONTINUOUS, name="C_max")
-        self.C_max_p = self.mdl.addVars(self.picker_id, vtype=GRB.CONTINUOUS, lb=0, name="C_max_p")
-
-        #self.help = self.mdl.addVar(vtype=GRB.BINARY, name="help")
-
-    def _set_objective(self):
-        self.mdl.setObjective(self.C_max + gp.quicksum(self.C_max_p[p] * 0.001 for p in self.picker_id), GRB.MINIMIZE)
-
-    def _set_constraints(self):
-        """Set the constraints for the exact routing model."""
-        # Each item is picked exactly once
-        for j in self.range_item_number:
-            self.mdl.addConstr(gp.quicksum(gp.quicksum(
-                self.x[i, j, b]
-                for i in self.range_item_number if i != j) + self.x_start[j, b]  for b in self.set_batch_numbers)
-                               == 1)
-            self.mdl.addConstr(gp.quicksum(gp.quicksum(
-                self.x[j, i, b]
-                 for i in self.range_item_number if i != j) + self.x_end[j, b] for b in self.set_batch_numbers)
-                               == 1)
-
-        # # Each item is connected to the next item in the batch
-        for j in self.range_item_number:
-            for b in self.set_batch_numbers:
-                self.mdl.addConstr(
-                    gp.quicksum(self.x[j, i, b] for i in self.range_item_number if i != j) + self.x_end[j, b]
-                    == gp.quicksum(self.x[i, j, b] for i in self.range_item_number if i != j) + self.x_start[j, b])
-
-        for b in self.set_batch_numbers:
-            self.mdl.addConstr(gp.quicksum(self.w[b, p] for p in self.picker_id) <= 1)
-
-            for i in self.set_order_numbers:
-                self.mdl.addConstr(gp.quicksum(self.y[i, b] for i in self.set_order_numbers) <= self.big_m * gp.quicksum(self.w[b, p] for p in self.picker_id))
-        # Only one starting and one ending point per batch
-        for b in self.set_batch_numbers:
-            self.mdl.addConstr(gp.quicksum(self.x_start[j, b] for j in self.range_item_number) == gp.quicksum(self.w[b, p] for p in self.picker_id))
-            self.mdl.addConstr(gp.quicksum(self.x_end[j, b] for j in self.range_item_number) == gp.quicksum(self.w[b, p] for p in self.picker_id))
-            # self.mdl.addConstr(gp.quicksum(gp.quicksum(self.x_end[j, b, p] for j in self.range_item_number) for p in self.picker_id) == 1)
-
-        # Each order is assigned to one batch
-        for o in self.set_order_numbers:
-            self.mdl.addConstr(gp.quicksum(self.y[o, b] for b in self.set_batch_numbers) == 1)
-
-        # Start/Ende nur, wenn Auftrag im Batch ist
-        for b in self.set_batch_numbers:
-            for o in self.set_order_numbers:
-                self.mdl.addConstr(gp.quicksum(self.x_start[j, b] for j in self.range_item_number if self.u_i_j[o][j] > 0) <= self.y[o, b])
-                self.mdl.addConstr(gp.quicksum(self.x_end[j, b] for j in self.range_item_number if self.u_i_j[o][j] > 0) <= self.y[o, b])
-
-        # Artikelzuordnung auf Batches konsistent mit Aufträgen
-        for b in self.set_batch_numbers:
-            for o in self.set_order_numbers:
-                self.mdl.addConstr(gp.quicksum(self.u_i_j[o][j] * self.z[j, b] for j in self.range_item_number) == self.s_i[o] * self.y[o, b])
-
-        # Routingkanten dürfen nur existieren, wenn Artikel im Batch
-        for b in self.set_batch_numbers:
-            for j1 in self.range_item_number:
-                self.mdl.addConstr(gp.quicksum(self.x[j1, j2, b] for j2 in self.range_item_number if j1 != j2) <= self.z[j1, b])
-
-            for j2 in self.range_item_number:
-                self.mdl.addConstr(gp.quicksum(self.x[j1, j2, b] for j1 in self.range_item_number if j1 != j2) <= self.z[j2, b])
-
-        # Kapazitätsbeschränkung pro Picker
-        # for index_p, p in enumerate(self.picker_id):
-        #     for b in self.set_batch_numbers:
-        #         self.mdl.addConstr(gp.quicksum(self.s_i[i] * self.y[i, b] * self.w[b, p] for i in self.set_order_numbers) <= self.picker_capa[index_p])
-        for o in self.set_order_numbers:
-            b = self.order_to_batch[o]
-            self.mdl.addConstr(self.y[o, b] == 1)
-
-        # Zeitplanung (Reisedauer)
-        for j1 in self.range_item_number:
-            for j2 in self.range_item_number:
-                for b in self.set_batch_numbers:
-                    for p in self.picker_id:
-                        self.mdl.addConstr(self.T[j1, b, p] + self.c[(j1,j2,p)] <= self.T[j2, b, p] + self.big_m * (1 - self.x[j1, j2, b] * self.w[b, p]))
-
-        # Start- und Endzeit pro Picker und Batch
-        for j in self.range_item_number:
-            for b in self.set_batch_numbers:
-                for p in self.picker_id:
-                    # Start time
-                    self.mdl.addConstr(self.c_start[(j,p)] * self.x_start[j, b] * self.w[b, p] <= self.T[j, b, p])
-                    # End time
-                    self.mdl.addConstr(self.T[j, b, p] + self.c_end[(j,p)] * self.x_end[j, b] * self.w[b, p] <= self.C_bp[b, p])
-
-
-        # Abschlusszeiten aggregieren
-        for p in self.picker_id:
-            self.mdl.addConstr(self.C_max_p[p] >= gp.quicksum(self.C_bp[b, p] for b in self.set_batch_numbers))
-            self.mdl.addConstr(self.C_max >= self.C_max_p[p])
-
-
-
 class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
     """
     Exact MIP for the joint Order-Batching and Picker-Routing Problem (OBRP)
@@ -588,7 +170,6 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
             time_limit=time_limit,
             **kwargs,
         )
-        self.mdl = gp.Model(self.algo_name)
 
         # New variables (set in _set_decision_variables)
         self.a = None   # batch-active indicator
@@ -609,6 +190,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
                 pick_list.append(pos)
         self.pick_list = pick_list
         start_time = time.time()
+        self.mdl = gp.Model(self.algo_name)
 
         self._set_routing_parameters()
         self._set_decision_variables()
@@ -813,44 +395,33 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
 
         orders_by_id = {o.order_id: o for o in self.orders}
 
-        if self.mdl.status == GRB.OPTIMAL or (
-            self.time_limit and self.mdl.SolCount > 0
-        ):
-            # Collect batches
-            for b in self.set_batch_numbers:
-                if self.a[b].X > 0.5:
-                    self.construct_route_and_sequence(b)
+        time_limit_reached = check_solved(self.mdl, self.time_limit)
+        # Collect batches
+        for b in self.set_batch_numbers:
+            if self.a[b].X > 0.5:
+                self.construct_route_and_sequence(b)
 
-                    batch_order_ids = [
-                        o for o in self.set_order_numbers
-                        if self.y[o, b].X > 0.5
-                    ]
-                    batch_distance = self._compute_batch_distance(b)
+                batch_order_ids = [
+                    o for o in self.set_order_numbers
+                    if self.y[o, b].X > 0.5
+                ]
+                batch_distance = self._compute_batch_distance(b)
 
-                    batch_orders = [orders_by_id[i] for i in batch_order_ids]
+                batch_orders = [orders_by_id[i] for i in batch_order_ids]
 
-                    # pl = build_pick_lists(batch_orders)
-                    batch = BatchObject(batch_id=b, orders=batch_orders)
-                    routes.append(
-                        Route(
-                            route=list(self.route),
-                            distance=batch_distance,
-                            annotated_route=self.annotated_route,
-                            batch=batch
-                        )
+                # pl = build_pick_lists(batch_orders)
+                batch = BatchObject(batch_id=b, orders=batch_orders)
+                routes.append(
+                    Route(
+                        route=list(self.route),
+                        distance=batch_distance,
+                        annotated_route=self.annotated_route,
+                        batch=batch
                     )
+                )
 
-        elif self.mdl.status == GRB.INFEASIBLE:
-            print(f"Model is infeasible (status {self.mdl.status}). Computing IIS...")
-            self.mdl.computeIIS()
-            self.mdl.write("model_iis.ilp")
-            for c in self.mdl.getConstrs():
-                if c.IISConstr:
-                    print(f"  IIS constraint: {c.ConstrName}")
-        else:
-            print(f"No solution found. Gurobi status: {self.mdl.status}")
-
-        return CombinedRoutingSolution(algo_name=self.algo_name, routes=routes)
+        return CombinedRoutingSolution(algo_name=self.algo_name, routes=routes,
+                                       time_limit_reached=time_limit_reached)
 
     def _compute_batch_distance(self, b: int) -> float:
         """Compute total travel distance for a single batch from solution values."""

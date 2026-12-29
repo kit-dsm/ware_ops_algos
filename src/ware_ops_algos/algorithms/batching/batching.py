@@ -150,7 +150,6 @@ class SavingsBatching(Batching, ABC):
             # router = self.routing_class(
             #     **self.routing_class_kwargs
             # )
-            self._router.reset_parameters()
             batches = [BatchObject(batch_id=0, orders=orders)]
             pick_lists = []
             for batch in batches:

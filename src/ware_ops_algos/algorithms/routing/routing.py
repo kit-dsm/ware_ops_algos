@@ -23,6 +23,17 @@ from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import (
 
 
 
+def check_solved(mdl: gp.Model, time_limit: float | None) -> bool:
+    """Raise an error if Gurobi found no solution. Return True if it stopped at the time limit."""
+    if mdl.status == GRB.OPTIMAL or (time_limit and mdl.SolCount > 0):
+        return mdl.status == GRB.TIME_LIMIT
+    if mdl.status == GRB.TIME_LIMIT:
+        raise RuntimeError(f"no solution found within the time limit of {time_limit} seconds")
+    if mdl.status == GRB.INFEASIBLE:
+        raise RuntimeError("no solution exists, the model is infeasible")
+    raise RuntimeError(f"no solution found, Gurobi stopped with status {mdl.status}")
+
+
 class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolution], ABC):
     def __init__(self,
                  start_node: tuple[int, int],
@@ -68,6 +79,10 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
         self.picker = picker
 
         self.execution_time = None
+
+    def solve(self, input_data):
+        self.reset_parameters()
+        return super().solve(input_data)
 
     @abstractmethod
     def _run(self, input_data: list[PickPosition]) -> RoutingSolution | CombinedRoutingSolution:
@@ -848,8 +863,6 @@ class UShapeRouting(HeuristicRouting):
         return current_source
 
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
-        self.reset_parameters()
-
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
 
@@ -940,7 +953,6 @@ class PickListRouting(HeuristicRouting):
                          distance_matrix, predecessor_matrix, picker, **kwargs)
 
     def _run(self, input_data: list[PickPosition]) -> RoutingSolution:
-        self.reset_parameters()
         self.current_order = list(input_data)  # needed for _walk_to_target bookkeeping
 
         entry_points = self._get_aisle_entry_points()
@@ -988,7 +1000,6 @@ class ExactRouting(Routing, ABC):
         self.length = None
         self.pick_nodes = None
         self.mdl = None
-        self.amount_at_pick_nodes = None
 
 
 class ExactTSPRouting(ExactRouting):
@@ -1012,7 +1023,6 @@ class ExactTSPRouting(ExactRouting):
         super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, picker=picker, big_m=big_m, set_time_limit=set_time_limit, **kwargs)
 
         self.T = None
-        self.C_max = None
 
         self.x = None
         self.x_start = None
@@ -1049,32 +1059,16 @@ class ExactTSPRouting(ExactRouting):
 
         self._set_constraints()
         self.mdl.optimize()
-        if self.mdl.status == GRB.OPTIMAL or (self.time_limit and self.mdl.SolCount > 0):
-            print(f"Model solved with status {self.mdl.status}")
-            # self.mdl.write('model.lp')
-            # for v in self.mdl.getVars():
-                # if v.x > 0.5:
-                #     print(f"{v.varName}: {v.x}")
-
-            self.distance = self.mdl.objVal
-
-            self.construct_route_and_item_sequence()
-        elif self.mdl.status == GRB.INFEASIBLE:
-            print(f"Model could not be solved. Status: {self.mdl.status}")
-            self.mdl.computeIIS()
-            # self.mdl.write("model.ilp")
-            # self.mdl.write("model.lp")
-            for c in self.mdl.getConstrs():
-                if c.IISConstr:
-                    print(f"Infeasible Constraint: {c.ConstrName}")
-        else:
-            print(f"Model could not be solved. Status: {self.mdl.status}")
+        time_limit_reached = check_solved(self.mdl, self.time_limit)
+        self.distance = self.mdl.objVal
+        self.construct_route_and_item_sequence()
         route = Route(route=self.route,
                       annotated_route=self.annotated_route,
                       item_sequence=self.item_sequence,
                       distance=self.distance,
                       )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, route=route,
+                               time_limit_reached=time_limit_reached)
 
     def _add_constraint_each_node_is_visited_exactly_once(self):
         for i in range(self.length):
@@ -1092,13 +1086,6 @@ class ExactTSPRouting(ExactRouting):
             for j in range(self.length):
                 if i != j:
                     self.mdl.addConstr(self.T[i] + 1 <= self.T[j] + self.big_m * (1 - self.x[i, j]), name=f"constr5_{i}_{j}")
-
-    def _add_subtour_eliminiation_with_time(self, travel_time_matrix: pd.DataFrame):
-        for i in range(self.length):
-            for j in range(self.length):
-                if i != j:
-                    self.mdl.addConstr(self.T[i] + travel_time_matrix[self.pick_nodes[i]][self.pick_nodes[j]]
-                                       <= self.T[j] + self.big_m * (1 - self.x[i, j]), name=f"constr5_{i}_{j}")
 
     def construct_route_and_item_sequence(self):
         """Generates the route for the exact routing algorithm from solution variables."""
@@ -1266,101 +1253,6 @@ class ExactTSPRoutingDistanceWithWeightPrecedence(ExactTSPRouting):
                     )
 
 
-class ExactTSPRoutingTime(ExactTSPRouting):
-    """Minimizes the time for walking and picking, with the speed and the time per pick of the first
-    picker. Needs Gurobi, with the limits of `ExactTSPRouting`.
-
-    **Limits.**
-
-    - `distance` of the result is this time and not a distance.
-    - If two picks have the same location, the tour can leave them out.
-    - `big_m` has to be larger than the longest walking time.
-
-    **Source.** Missing.
-    """
-    algo_name = "ExactTSPRouting"
-
-    def __init__(self,
-                 start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: dict, picker: list[Resource], gen_tour, gen_item_sequence, big_m, set_time_limit,
-                 **kwargs):
-        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix,
-                         picker=picker, gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m,
-                         set_time_limit=set_time_limit, **kwargs)
-
-
-        self.travel_time_matrix = self.distance_matrix / self.picker[0].speed
-
-    def _set_exact_routing_parameters(self):
-        """Sets the parameters for the exact routing algorithm."""
-        self.length = len(self.current_order)
-        self.pick_nodes = [pos.pick_node for pos in self.pick_list]
-        self.amount_at_pick_nodes = [pos.amount for pos in self.pick_list]
-
-    def _set_decision_variables(self):
-        """Set the decision variables for the exact routing model."""
-        self.x = self.mdl.addVars(self.length, self.length, vtype=GRB.BINARY, name="x")
-        self.x_start = self.mdl.addVars(self.length, vtype=GRB.BINARY, name="x0j")
-        self.x_end = self.mdl.addVars(self.length, vtype=GRB.BINARY, name="xj0")
-        self.T = self.mdl.addVars(self.length, vtype=GRB.CONTINUOUS, name="T")
-
-    def _set_objective(self):
-        time_x_i_x_j = gp.quicksum((self.travel_time_matrix[self.pick_nodes[i]][self.pick_nodes[j]] + self.amount_at_pick_nodes[j] * self.picker[0].time_per_pick)  * self.x[i, j]
-                                   for i in range(self.length) for j in range(self.length) if i != j)
-        time_start_i = gp.quicksum((self.travel_time_matrix[self.start_node][self.pick_nodes[j]]  + self.amount_at_pick_nodes[j] * self.picker[0].time_per_pick) * self.x_start[j]
-                                   for j in range(self.length))
-        time_end_j = gp.quicksum(self.travel_time_matrix[self.pick_nodes[j]][self.end_node] * self.x_end[j]
-                                 for j in range(self.length))
-        self.mdl.setObjective(time_x_i_x_j + time_start_i + time_end_j, GRB.MINIMIZE)
-
-    def _set_constraints(self):
-
-        self._add_constraint_each_node_is_visited_exactly_once()
-        self._add_constraint_start_and_end_node_are_visited_once()
-        self._add_subtour_eliminiation_with_time(self.travel_time_matrix)
-
-
-class ExactTSPRoutingMaxCompletionTime(ExactTSPRouting):
-    """Meant to minimize the time at which the last pick is done. It cannot be used: it does not fit to
-    its base class and raises an error.
-
-    **Source.** Missing.
-    """
-    algo_name = 'ExactTSPRoutingMaxCompletionTime'
-
-    def __init__(self, batched_list, distance_matrix, tour_matrix, picker, big_m, objective, **kwargs):
-        super().__init__(batched_list, distance_matrix, tour_matrix, picker, big_m, objective, **kwargs)
-
-    def _set_exact_routing_parameters(self):
-        """Sets the parameters for the exact routing algorithm."""
-        self.length = len(self.current_order)
-        self.pick_nodes = self.current_order['pick_node'].tolist()
-        self.amount_at_pick_nodes = self.current_order['amount'].tolist()
-
-    def _set_decision_variables(self):
-        """Set the decision variables for the exact routing model."""
-        self.x = self.mdl.addVars(self.length, self.length, vtype=GRB.BINARY, name="x")
-        self.x_start = self.mdl.addVars(self.length, vtype=GRB.BINARY, name="x0j")
-        self.x_end = self.mdl.addVars(self.length, vtype=GRB.BINARY, name="xj0")
-        self.T = self.mdl.addVars(self.length, vtype=GRB.CONTINUOUS, name="T")
-        self.C_max = self.mdl.addVar(vtype=GRB.CONTINUOUS, name="C_max")
-
-    def _set_objective(self):
-        """Set the objective function for the exact routing model."""
-        self.mdl.setObjective(self.C_max, GRB.MINIMIZE)
-
-    def _set_constraints(self):
-
-        self._add_constraint_each_node_is_visited_exactly_once()
-        self._add_constraint_start_and_end_node_are_visited_once()
-        self._add_subtour_eliminiation_with_time()
-
-        # Constraint for maximum completion time C_max >= T[i] + amount_at_pick_nodes[i] * time_to_pick for all i
-        for i in range(self.length):
-            self.mdl.addConstr(self.C_max >= self.T[i] + self.amount_at_pick_nodes[i] * self.picker[0]['time_to_pick'],
-                               name=f"constr_C_max_{i}")
-
-
 class RatliffRosenthalRouting(Routing):
     """Finds a shortest tour. Gurobi is not needed.
 
@@ -1417,7 +1309,6 @@ class RatliffRosenthalRouting(Routing):
         """ Entry point for solving the routing problem. """
         self.pick_list = input_data
         self.current_order = list(input_data)
-        self.reset_parameters()
         self.state_graph = nx.DiGraph()
         self.build_state_space()
         start_node = (1, ("0", "0", "0C"), "-")
@@ -1818,12 +1709,6 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
 
         # 4. Solve IP (Eq 1a-1d)
         route_edges = self._solve_ip()
-        print("DP PATH:")
-        for u, v, k, data in route_edges:
-            action = data.get("action")
-            print(f"  {u} -> {v}  action={action}  node={data.get('action_node')}  "
-                  f"cost={data['weight']}  supply={data.get('supply', {})}")
-        print(f"Total: {sum(d['weight'] for _, _, _, d in route_edges)}")
         # 5. Reconstruct tour
         self.distance = sum(d["weight"] for _, _, _, d in route_edges)
         self.T = self._construct_scattered_tour(route_edges)
