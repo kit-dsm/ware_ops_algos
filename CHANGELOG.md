@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 
 - `check_solution` raises an error if a solution cannot be carried out: wrong goods, overfull
   carts, wrong distances or impossible schedules.
+- Scattered Ratliff/Rosenthal routing returns the chosen locations in the batch of its route, so
+  its tours can be scheduled and checked.
 
 ### Fixed
 

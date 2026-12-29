@@ -10,7 +10,7 @@ from matplotlib import pyplot as plt
 import gurobipy as gp
 
 from ware_ops_algos.algorithms.algorithm_interfaces import Algorithm, RoutingSolution, Route, PickPosition, RouteNode, NodeType, \
-    CombinedRoutingSolution
+    CombinedRoutingSolution, BatchObject, WarehouseOrder
 from ware_ops_algos.domain_models import Resource, OrderPosition, Article, StorageLocations
 from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import (
     equivalence_classes,
@@ -1650,6 +1650,9 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
         ----------
         input_data : list[OrderPosition]
             Unresolved order positions with ``article_id`` and ``amount``.
+
+        The route gets a batch with the chosen locations. Its orders have no dates, because the
+        order positions have none.
         """
         self.state_graph = nx.MultiDiGraph()
 
@@ -1680,8 +1683,44 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
             route=[],
             item_sequence=[],
             distance=self.distance,
+            batch=BatchObject(batch_id=0, orders=self._pick_orders(input_data, route_edges)),
         )
         return RoutingSolution(algo_name=self.algo_name, route=route)
+
+    def _pick_orders(self, positions: list[OrderPosition], route_edges: list[tuple]) -> list[WarehouseOrder]:
+        """Take the articles from the locations that the tour passes, largest stock first."""
+        stock = defaultdict(list)
+        for _, _, _, edge in route_edges:
+            for item in self.aisle_content.get(edge.get("aisle"), []):
+                if any(low <= item["y"] <= high for low, high in edge["coverage"]):
+                    stock[item["article_id"]].append([item["amount"], (edge["aisle"], item["y"])])
+        for locations in stock.values():
+            locations.sort(key=lambda location: -location[0])
+
+        demand = defaultdict(int)
+        names = {}
+        for position in positions:
+            demand[position.order_number, position.article_id] += position.amount
+            names[position.article_id] = position.article_name
+
+        picks = defaultdict(list)
+        for (order_number, article_id), amount in demand.items():
+            remaining = amount
+            for location in stock[article_id]:
+                quantity = min(remaining, location[0])
+                if quantity > 0:
+                    location[0] -= quantity
+                    remaining -= quantity
+                    picks[order_number].append(PickPosition(
+                        order_number=order_number,
+                        article_id=article_id,
+                        amount=amount,
+                        pick_node=location[1],
+                        in_store=quantity,
+                        article_name=names[article_id],
+                    ))
+        return [WarehouseOrder(order_id=order_number, pick_positions=order_picks)
+                for order_number, order_picks in picks.items()]
 
     def _build_aisle_content(self):
         self.aisle_content = defaultdict(list)
