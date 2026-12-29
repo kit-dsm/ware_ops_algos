@@ -22,6 +22,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 
 - Item assignment picks all pieces of an article that an order lists twice. It joins the order
   lines of this article to one.
+- Single position item assignment counted storage records with the same location, article and
+  stock only once.
 
 ## 0.2.1 (2026-12-29)
 

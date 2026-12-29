@@ -42,6 +42,19 @@ def test_missing_stock_is_an_error(assignment):
         _assign(assignment, 9)
 
 
+def test_single_position_picks_from_two_identical_storage_records():
+    """The left and the right shelf of an aisle hold one piece each."""
+    warehouse = Warehouse(2, 3)
+    storage = StorageLocations(StorageType.SCATTERED, locations=[
+        Location(x=2, y=2, article_id=1, amount=1) for _ in range(2)])
+    storage.build_article_location_mapping()
+    order = Order(order_id=1, order_positions=[OrderPosition(1, 1, 2)])
+    picks = SinglePositionItemAssignment(
+        storage, warehouse.arguments["distance_matrix"], routing_class=NearestNeighbourhoodRouting,
+        routing_class_kwargs=warehouse.arguments).solve([order]).resolved_orders[0].pick_positions
+    assert [(pick.pick_node, pick.in_store) for pick in picks] == [((2, 2), 1), ((2, 2), 1)]
+
+
 @ASSIGNMENTS
 @pytest.mark.parametrize("amounts", [(3, 2), (2, 3), (4, 4)])
 def test_an_article_listed_twice_is_added_up(assignment, amounts):
