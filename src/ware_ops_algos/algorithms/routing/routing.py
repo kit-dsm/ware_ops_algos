@@ -23,6 +23,17 @@ from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import (
 
 
 
+def check_solved(mdl: gp.Model, time_limit: float | None) -> bool:
+    """Raise an error if Gurobi found no solution. Return True if it stopped at the time limit."""
+    if mdl.status == GRB.OPTIMAL or (time_limit and mdl.SolCount > 0):
+        return mdl.status == GRB.TIME_LIMIT
+    if mdl.status == GRB.TIME_LIMIT:
+        raise RuntimeError(f"no solution found within the time limit of {time_limit} seconds")
+    if mdl.status == GRB.INFEASIBLE:
+        raise RuntimeError("no solution exists, the model is infeasible")
+    raise RuntimeError(f"no solution found, Gurobi stopped with status {mdl.status}")
+
+
 class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolution], ABC):
     def __init__(self,
                  start_node: tuple[int, int],
@@ -124,7 +135,22 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
 
 
 class HeuristicRouting(Routing, ABC):
-    """Base class for heuristic routing algorithms."""
+    """Base class of the routing heuristics. They all share these assumptions.
+
+    - The warehouse is one block of parallel aisles. The front cross aisle is at
+      `min_aisle_position`, the rear one at `max_aisle_position`.
+    - The picker reaches both sides of an aisle and can turn around everywhere.
+    - The way starts at `start_node` and goes to `closest_node_to_start`, which is at the front.
+      S-shape and Return also work if it is at the rear. Midpoint, Largest Gap and U-shape do not,
+      and they do not check it.
+    - After the last pick, the picker walks the shortest way to `end_node`. With `fixed_depot=False`
+      the tour ends at the front of the aisle instead.
+    - All distances come from `distance_matrix`.
+    - The pick list has at least one pick. The capacity of the cart does not matter here.
+
+    A router adds up the distances of all its pick lists. Call `reset_parameters()` before the next
+    one. U-shape does this itself.
+    """
 
     def __init__(self,
                  start_node: tuple[int, int],
@@ -228,7 +254,20 @@ class HeuristicRouting(Routing, ABC):
 
 
 class SShapeRouting(HeuristicRouting):
-    """Implements S-shape routing."""
+    """**Rule.** The picker visits the aisles with picks from left to right and walks through each one,
+    alternately from the front and from the rear.
+
+    **Special cases.**
+
+    - Last aisle: the picker takes the shortest way to the end after the last pick. If the number of
+      aisles with picks is odd, this means turning around.
+    - One aisle with picks: enter it, pick and turn around.
+    - Start point not at the first aisle: first go to the first aisle with picks.
+
+    **Source.** Lüke, Heßler and Irnich (2024), The single picker routing problem with scattered
+    storage, OR Spectrum 46, p. 919-921. They name Hall (1993) as the origin. That paper was not
+    available for this comparison.
+    """
     algo_name = "SShapeRouting"
 
     def __init__(self,
@@ -286,7 +325,18 @@ class SShapeRouting(HeuristicRouting):
 
 
 class ReturnRouting(HeuristicRouting):
-    """Implements Return routing."""
+    """**Rule.** The picker visits the aisles with picks from left to right, enters each one at the
+    front, walks to the last pick and returns to the front.
+
+    **Special cases.**
+
+    - Start point at the rear: every aisle is entered and left at the rear.
+    - Start point not at the first aisle: first go to the first aisle with picks.
+
+    **Source.** Lüke, Heßler and Irnich (2024), The single picker routing problem with scattered
+    storage, OR Spectrum 46, p. 921. They name Petersen (1997) as the origin. That paper was not
+    available for this comparison.
+    """
     algo_name = "ReturnRouting"
 
     def __init__(self,
@@ -330,7 +380,25 @@ class ReturnRouting(HeuristicRouting):
 
 
 class MidpointRouting(HeuristicRouting):
-    """Implements Midpoint routing."""
+    """**Rule.** The middle divides the aisles into a front and a rear half. The picker collects the
+    front half from the front, from left to right. Then the picker walks through the last aisle with
+    picks to the rear, collects the rear half from the rear, and returns through the first aisle with
+    picks.
+
+    **Special cases.**
+
+    - Nothing in the rear half: enter every aisle from the front and turn around.
+    - One aisle with picks: enter it, pick and turn around.
+    - Pick exactly in the middle: it belongs to the front half.
+    - Start point not at the first aisle: the front half is still collected from left to right, so
+      parts of the front are walked more often.
+
+    **Source.** Lüke, Heßler and Irnich (2024), The single picker routing problem with scattered
+    storage, OR Spectrum 46, p. 923-924. The source differs on an empty rear half: the rules on p.
+    923 always walk through the first and the last aisle, the example on p. 933 turns around as
+    here. A pick in the middle may be taken from both sides there. They name Hall (1993) as the
+    origin. That paper was not available for this comparison.
+    """
     algo_name = "MidpointRouting"
 
     def __init__(self,
@@ -500,8 +568,26 @@ class MidpointRouting(HeuristicRouting):
 
 
 class LargestGapRouting(HeuristicRouting):
-    """
-    Implements Largest Gap Routing for order picking in a warehouse.
+    """**Rule.** The picker walks through the last aisle with picks to the rear and returns through the
+    first one. In every other aisle the picker leaves out the largest gap. This is the longest part
+    without a pick: between two picks, before the first pick or behind the last pick. Picks before the
+    gap are collected from the front, picks behind it from the rear.
+
+    **Special cases.**
+
+    - Nothing in the rear half: enter every aisle from the front and turn around.
+    - One aisle with picks: enter it, pick and turn around.
+    - Equal gaps: the one closest to the front counts, but the part before the first pick only if it
+      is larger than all others.
+    - Pick exactly in the middle: it belongs to the front half.
+    - Start point not at the first aisle: the picker passes the front of all aisles from left to right,
+      even if nothing is picked there. The first aisle with picks is left out. The tour can be longer
+      than the rule needs.
+
+    **Source.** Lüke, Heßler and Irnich (2024), The single picker routing problem with scattered
+    storage, OR Spectrum 46, p. 922. The source differs on an empty rear half: there the picker
+    always walks through the first and the last aisle. They name Hall (1993) as the origin. That
+    paper was not available for this comparison.
     """
     algo_name = "LargestGapRouting"
 
@@ -594,8 +680,15 @@ class LargestGapRouting(HeuristicRouting):
 
 
 class NearestNeighbourhoodRouting(HeuristicRouting):
-    """
-    A class to perform nearest neighbourhood routing for order picking in a warehouse using Dijkstra's algorithm.
+    """**Rule.** The picker always goes to the nearest location that is still to be visited.
+
+    **Special cases.**
+
+    - Equal distances: the pick that comes first in the pick list.
+    - The first location is the nearest one to `closest_node_to_start`.
+    - The rule uses only the distances. So it works in every layout and with every start point.
+
+    **Source.** Missing.
     """
     algo_name = "NearestNeighbourhoodRouting"
 
@@ -674,14 +767,17 @@ class NearestNeighbourhoodRouting(HeuristicRouting):
 
 
 class UShapeRouting(HeuristicRouting):
-    """U-shaped routing for ladder shaped layout.
+    """**Rule.** For aisles with one lane on each side, connected at the front and at the rear. The picker
+    visits the aisles with picks from left to right, enters each one at the front of the right lane,
+    picks to the rear, changes to the left lane and picks back to the front.
 
-    Rule:
-    - enter a physical aisle on the right side at the bottom,
-    - pick the right side bottom-up,
-    - cross at the top rung,
-    - pick the left side top-down,
-    - leave the aisle at the bottom.
+    **Special cases.**
+
+    - Picks on one side only, or only near the front: the picker still walks the whole U.
+    - Every two neighboring lanes are one aisle. An odd number of lanes raises an error.
+    - No picks: the picker only walks from the start to the end.
+
+    **Source.** Missing.
     """
 
     algo_name = "UShapeRouting"
@@ -890,8 +986,7 @@ class PickListRouting(HeuristicRouting):
 
 
 class ExactRouting(Routing, ABC):
-    """
-    Base class for exact routing algorithms.
+    """Base class of the exact methods that use Gurobi.
     """
 
     def __init__(self,
@@ -909,8 +1004,18 @@ class ExactRouting(Routing, ABC):
 
 
 class ExactTSPRouting(ExactRouting):
-    """
-    Implements the exact routing algorithm for the Traveling Salesman Problem (TSP).
+    """Base class of the methods that find the best sequence of the picks with Gurobi (traveling salesman
+    problem). They use only the distances, so they work in every layout.
+
+    **Limits.**
+
+    - Gurobi is needed. The license that comes with `gurobipy` allows only small pick lists.
+    - Gurobi stops after `set_time_limit` seconds. The result is then the best tour so far. It can be
+      longer than necessary, and the result does not say so.
+    - If Gurobi finds no tour, the distance is 0 and no error is raised.
+    - `big_m` has to be larger than the number of picks.
+
+    **Source.** Missing.
     """
 
     def __init__(self,
@@ -956,32 +1061,16 @@ class ExactTSPRouting(ExactRouting):
 
         self._set_constraints()
         self.mdl.optimize()
-        if self.mdl.status == GRB.OPTIMAL or (self.time_limit and self.mdl.SolCount > 0):
-            print(f"Model solved with status {self.mdl.status}")
-            # self.mdl.write('model.lp')
-            # for v in self.mdl.getVars():
-                # if v.x > 0.5:
-                #     print(f"{v.varName}: {v.x}")
-
-            self.distance = self.mdl.objVal
-
-            self.construct_route_and_item_sequence()
-        elif self.mdl.status == GRB.INFEASIBLE:
-            print(f"Model could not be solved. Status: {self.mdl.status}")
-            self.mdl.computeIIS()
-            # self.mdl.write("model.ilp")
-            # self.mdl.write("model.lp")
-            for c in self.mdl.getConstrs():
-                if c.IISConstr:
-                    print(f"Infeasible Constraint: {c.ConstrName}")
-        else:
-            print(f"Model could not be solved. Status: {self.mdl.status}")
+        time_limit_reached = check_solved(self.mdl, self.time_limit)
+        self.distance = self.mdl.objVal
+        self.construct_route_and_item_sequence()
         route = Route(route=self.route,
                       annotated_route=self.annotated_route,
                       item_sequence=self.item_sequence,
                       distance=self.distance,
                       )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, route=route,
+                               time_limit_reached=time_limit_reached)
 
     def _add_constraint_each_node_is_visited_exactly_once(self):
         for i in range(self.length):
@@ -1056,8 +1145,10 @@ class ExactTSPRouting(ExactRouting):
                                     n.node_type == NodeType.PICK or n.position not in pick_positions]
 
 class ExactTSPRoutingDistance(ExactTSPRouting):
-    """
-    Implements the exact routing algorithm for the Traveling Salesman Problem (TSP) using distance as the objective.
+    """Minimizes the distance. Needs Gurobi, with the limits of `ExactTSPRouting`. The time limit is 300
+    seconds if none is given.
+
+    **Source.** Missing.
     """
     algo_name = "ExactTSPRoutingDistance"
 
@@ -1101,9 +1192,11 @@ class ExactTSPRoutingDistance(ExactTSPRouting):
 
 
 class ExactTSPRoutingDistanceWithWeightPrecedence(ExactTSPRouting):
-    """
-    Implements the exact routing algorithm for TSP with weight-based precedence constraints.
-    Heavy items must be picked before lighter items.
+    """Minimizes the distance, but heavier articles have to be picked before lighter ones. Articles with
+    the same weight can be picked in any sequence. Needs Gurobi, with the limits of `ExactTSPRouting`.
+    The time limit is 300 seconds if none is given.
+
+    **Source.** Missing.
     """
     algo_name = "ExactTSPRoutingDistanceWithWeightPrecedence"
 
@@ -1170,8 +1263,16 @@ class ExactTSPRoutingDistanceWithWeightPrecedence(ExactTSPRouting):
 
 
 class ExactTSPRoutingTime(ExactTSPRouting):
-    """
-    Implements the exact routing algorithm for the Traveling Salesman Problem (TSP) using time as the objective.
+    """Minimizes the time for walking and picking, with the speed and the time per pick of the first
+    picker. Needs Gurobi, with the limits of `ExactTSPRouting`.
+
+    **Limits.**
+
+    - `distance` of the result is this time and not a distance.
+    - If two picks have the same location, the tour can leave them out.
+    - `big_m` has to be larger than the longest walking time.
+
+    **Source.** Missing.
     """
     algo_name = "ExactTSPRouting"
 
@@ -1216,8 +1317,10 @@ class ExactTSPRoutingTime(ExactTSPRouting):
 
 
 class ExactTSPRoutingMaxCompletionTime(ExactTSPRouting):
-    """
-    Implements the exact routing algorithm for the Traveling Salesman Problem (TSP) using maximum completion time as the objective.
+    """Meant to minimize the time at which the last pick is done. It cannot be used: it does not fit to
+    its base class and raises an error.
+
+    **Source.** Missing.
     """
     algo_name = 'ExactTSPRoutingMaxCompletionTime'
 
@@ -1255,15 +1358,23 @@ class ExactTSPRoutingMaxCompletionTime(ExactTSPRouting):
 
 
 class RatliffRosenthalRouting(Routing):
-    """
-    Dynamic Programming based approach to solve the picker routing problem in a single-block, parallel-aisle warehouse.
+    """Finds a shortest tour. Gurobi is not needed.
 
-    Based on:
-        Katrin Heßler, Stefan Irnich (2024) Exact Solution of the Single-Picker Routing Problem with Scattered Storage.
-        INFORMS Journal on Computing 36(6):1417-1435.
-        https://doi.org/10.1287/ijoc.2023.0075
+    **Rule.** The method goes through the aisles from left to right. After each aisle it keeps only the
+    shortest one of all partial tours that can be continued in the same way.
 
+    **Limits.**
 
+    - The warehouse is one block with cross aisles only at the front and at the rear.
+    - Aisles have the numbers 1 to `n_aisles`, locations 1 to `n_pick_locations`. All neighboring
+      aisles have the same distance, and so have all neighboring locations.
+    - The distance is calculated from these numbers and not from `distance_matrix`.
+    - Start and end are at the front of the same aisle. The way between them and the aisle counts as
+      two times `dist_end`; `dist_start` is not used.
+    - With `gen_tour`, the predecessor matrix and the node indices are needed.
+
+    **Source.** Ratliff and Rosenthal (1983), Order-picking in a rectangular warehouse: a solvable
+    case of the traveling salesman problem, Operations Research 31(3), p. 507-521.
     """
     algo_name = "RatliffRosenthalRouting"
 
@@ -1643,13 +1754,22 @@ class RatliffRosenthalRouting(Routing):
 
 
 class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
-    """Dynamic Programming based approach to solve the picker routing problem in a single-block,
-    parallel-aisle warehouse with scattered storage.
+    """Chooses the storage locations and finds the tour together, so that the distance is as short as
+    possible. For scattered storage, where an article is at several locations. Gurobi is needed.
 
-    Based on:
-        Katrin Heßler, Stefan Irnich (2024) Exact Solution of the Single-Picker Routing Problem with Scattered Storage.
-        INFORMS Journal on Computing 36(6):1417-1435.
-        https://doi.org/10.1287/ijoc.2023.0075
+    **Rule.** As Ratliff/Rosenthal, but with several possible ways through each aisle that pick
+    different amounts. Gurobi selects the ways so that the demand is met.
+
+    **Limits.**
+
+    - The limits of `RatliffRosenthalRouting` apply.
+    - There is no time limit. If Gurobi finds no optimal solution, an error is raised.
+    - The result has the distance and the chosen locations, but no tour yet.
+    - The orders of the result have no dates, because the order positions have none.
+
+    **Source.** Heßler and Irnich (2024), Exact solution of the single-picker routing problem with
+    scattered storage, INFORMS Journal on Computing 36(6), p. 1417-1435,
+    https://doi.org/10.1287/ijoc.2023.0075. Not compared with the code yet.
     """
 
     algo_name = "RatliffRosenthalScattered"

@@ -11,7 +11,7 @@ from ware_ops_algos.algorithms.algorithm_interfaces import RoutingSolution, Rout
 # from ware_ops_algos.algorithms.batching.batching_utils import build_pick_lists
 from ware_ops_algos.domain_models import Resource
 
-from ware_ops_algos.algorithms.routing import Routing
+from ware_ops_algos.algorithms.routing.routing import Routing, check_solved
 
 
 class RoutingBatchingAssigning(Routing, ABC):
@@ -170,39 +170,33 @@ class ExactTSPBatchingAndRoutingDistance(RoutingBatchingAssigning, ABC):
 
         execution_time = time.time() - start_time
         routes = []
-        if self.mdl.status == GRB.OPTIMAL or (self.time_limit and self.mdl.SolCount > 0):
-            self.solution = {
-                'picker': {}
-            }
-            for p in self.picker_id:
-                self.solution['picker'][p] = {'batches': {}}
-                for b in self.set_batch_numbers:
-                    if self.w[b, p].x > 0.5:  # aktivierte Zuordnung
+        time_limit_reached = check_solved(self.mdl, self.time_limit)
+        self.solution = {
+            'picker': {}
+        }
+        for p in self.picker_id:
+            self.solution['picker'][p] = {'batches': {}}
+            for b in self.set_batch_numbers:
+                if self.w[b, p].x > 0.5:  # aktivierte Zuordnung
 
-                        self.construct_route_and_sequence(b)
-                        # self.distance_per_batch[b] = self.C_bp[b, p].x
-                        # Speichern
-                        self.solution['picker'][p]['batches'][b] = {
-                            'order_in_batch': [o for o in self.set_order_numbers if self.y[o, b].x > 0.5],
-                            'item_sequence': self.item_sequence,
-                            'route': self.route,
-                            'distance': self.C_bp[b, p].x,  # optional: du kannst hier auch die echte Distanz berechnen
-                            'execution_time': execution_time
-                        }
-                        self.distance = self.C_bp[b, p].x
+                    self.construct_route_and_sequence(b)
+                    # self.distance_per_batch[b] = self.C_bp[b, p].x
+                    # Speichern
+                    self.solution['picker'][p]['batches'][b] = {
+                        'order_in_batch': [o for o in self.set_order_numbers if self.y[o, b].x > 0.5],
+                        'item_sequence': self.item_sequence,
+                        'route': self.route,
+                        'distance': self.C_bp[b, p].x,  # optional: du kannst hier auch die echte Distanz berechnen
+                        'execution_time': execution_time
+                    }
+                    self.distance = self.C_bp[b, p].x
 
-                        route = Route(route=self.route, item_sequence=self.item_sequence, distance=self.distance,
-                                      order_numbers=[o for o in self.set_order_numbers if self.y[o, b].x > 0.5])
-                        routes.append(route)
+                    route = Route(route=self.route, item_sequence=self.item_sequence, distance=self.distance,
+                                  order_numbers=[o for o in self.set_order_numbers if self.y[o, b].x > 0.5])
+                    routes.append(route)
 
-            return CombinedRoutingSolution(algo_name=self.algo_name, routes=routes)
-        else:
-            self.solution = {'status': 'infeasible', 'message': 'No optimal solution found.'}
-            print("No optimal solution found. Status:", self.mdl.status)
-        sol = CombinedRoutingSolution(routes=routes, algo_name=self.algo_name)
-        return sol
-
-
+        return CombinedRoutingSolution(algo_name=self.algo_name, routes=routes,
+                                       time_limit_reached=time_limit_reached)
 
     def _set_routing_parameters(self):
         """Sets the parameters for the exact routing algorithm."""
@@ -387,30 +381,25 @@ class ExactTSPBatchingAndRoutingMaxCompletionTime(RoutingBatchingAssigning):
 
         execution_time = time.time() - start_time
 
-        if self.mdl.status == GRB.OPTIMAL or (self.time_limit and self.mdl.SolCount > 0):
-            self.solution = {
-                'picker': {}
-            }
-            for p in self.picker_id:
-                self.solution['picker'][p] = {'batches': {}}
-                for b in self.set_batch_numbers:
-                    if self.w[b, p].x > 0.5:  # aktivierte Zuordnung
+        check_solved(self.mdl, self.time_limit)
+        self.solution = {
+            'picker': {}
+        }
+        for p in self.picker_id:
+            self.solution['picker'][p] = {'batches': {}}
+            for b in self.set_batch_numbers:
+                if self.w[b, p].x > 0.5:  # aktivierte Zuordnung
 
-                        self.construct_route_and_sequence(b)
-                        # self.distance_per_batch[b] = self.C_bp[b, p].x
-                        # Speichern
-                        self.solution['picker'][p]['batches'][b] = {
-                            'order_in_batch': [o for o in self.set_order_numbers if self.y[o, b].x > 0.5],
-                            'item_sequence': self.item_sequence,
-                            'route': self.route,
-                            'distance': self.C_bp[b, p].x,  # optional: du kannst hier auch die echte Distanz berechnen
-                            'execution_time': execution_time
-                        }
-            print(self.solution)
-        else:
-            self.solution = {'status': 'infeasible', 'message': 'No optimal solution found.'}
-            print("No optimal solution found. Status:", self.mdl.status)
-
+                    self.construct_route_and_sequence(b)
+                    # self.distance_per_batch[b] = self.C_bp[b, p].x
+                    # Speichern
+                    self.solution['picker'][p]['batches'][b] = {
+                        'order_in_batch': [o for o in self.set_order_numbers if self.y[o, b].x > 0.5],
+                        'item_sequence': self.item_sequence,
+                        'route': self.route,
+                        'distance': self.C_bp[b, p].x,  # optional: du kannst hier auch die echte Distanz berechnen
+                        'execution_time': execution_time
+                    }
 
     def _set_routing_parameters(self):
         """Sets the parameters for the exact routing algorithm."""
@@ -813,44 +802,33 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
 
         orders_by_id = {o.order_id: o for o in self.orders}
 
-        if self.mdl.status == GRB.OPTIMAL or (
-            self.time_limit and self.mdl.SolCount > 0
-        ):
-            # Collect batches
-            for b in self.set_batch_numbers:
-                if self.a[b].X > 0.5:
-                    self.construct_route_and_sequence(b)
+        time_limit_reached = check_solved(self.mdl, self.time_limit)
+        # Collect batches
+        for b in self.set_batch_numbers:
+            if self.a[b].X > 0.5:
+                self.construct_route_and_sequence(b)
 
-                    batch_order_ids = [
-                        o for o in self.set_order_numbers
-                        if self.y[o, b].X > 0.5
-                    ]
-                    batch_distance = self._compute_batch_distance(b)
+                batch_order_ids = [
+                    o for o in self.set_order_numbers
+                    if self.y[o, b].X > 0.5
+                ]
+                batch_distance = self._compute_batch_distance(b)
 
-                    batch_orders = [orders_by_id[i] for i in batch_order_ids]
+                batch_orders = [orders_by_id[i] for i in batch_order_ids]
 
-                    # pl = build_pick_lists(batch_orders)
-                    batch = BatchObject(batch_id=b, orders=batch_orders)
-                    routes.append(
-                        Route(
-                            route=list(self.route),
-                            distance=batch_distance,
-                            annotated_route=self.annotated_route,
-                            batch=batch
-                        )
+                # pl = build_pick_lists(batch_orders)
+                batch = BatchObject(batch_id=b, orders=batch_orders)
+                routes.append(
+                    Route(
+                        route=list(self.route),
+                        distance=batch_distance,
+                        annotated_route=self.annotated_route,
+                        batch=batch
                     )
+                )
 
-        elif self.mdl.status == GRB.INFEASIBLE:
-            print(f"Model is infeasible (status {self.mdl.status}). Computing IIS...")
-            self.mdl.computeIIS()
-            self.mdl.write("model_iis.ilp")
-            for c in self.mdl.getConstrs():
-                if c.IISConstr:
-                    print(f"  IIS constraint: {c.ConstrName}")
-        else:
-            print(f"No solution found. Gurobi status: {self.mdl.status}")
-
-        return CombinedRoutingSolution(algo_name=self.algo_name, routes=routes)
+        return CombinedRoutingSolution(algo_name=self.algo_name, routes=routes,
+                                       time_limit_reached=time_limit_reached)
 
     def _compute_batch_distance(self, b: int) -> float:
         """Compute total travel distance for a single batch from solution values."""
