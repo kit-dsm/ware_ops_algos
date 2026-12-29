@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from copy import deepcopy
+from collections import Counter
 from dataclasses import replace
 from typing import Type, Callable
 
@@ -14,7 +14,11 @@ from ware_ops_algos.domain_models import Order, StorageLocations, Location
 class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
     """Selects the locations from which the articles of the orders are picked.
 
-    An order that the stock does not cover is an error.
+    The orders are planned one after another in the given sequence, and each one takes its goods from
+    the stock. So the first orders choose first, and another sequence gives other tours. The caller
+    decides about the sequence. The storage that is passed in does not change.
+
+    It is an error if the stock does not cover all orders together.
     """
 
     def __init__(self, storage_locations: StorageLocations, **kwargs):
@@ -22,7 +26,44 @@ class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
         self.storage_locations = storage_locations
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
-        pass
+        orders = [self._add_up_articles(order) for order in input_data]
+        needed = Counter()
+        for order in orders:
+            for pos in order.order_positions:
+                needed[pos.article_id] += pos.amount
+
+        stock = self.storage_locations.copy(needed)
+        for article_id, amount in needed.items():
+            found = sum(loc.amount for loc in stock.article_location_mapping.get(article_id, []))
+            if found < amount:
+                raise ValueError(f"The orders need {amount} of article {article_id}, "
+                                 f"but only {found} are in stock.")
+
+        warehouse_orders = []
+        for order in orders:
+            picks = self._select_for_order(order, {
+                pos.article_id: [loc for loc in stock.article_location_mapping.get(pos.article_id, [])
+                                 if loc.amount > 0]
+                for pos in order.order_positions})
+            stock.take(picks)
+            warehouse_orders.append(WarehouseOrder(
+                order_id=order.order_id,
+                parent_order_id=order.parent_order_id,
+                due_date=order.due_date,
+                order_date=order.order_date,
+                pick_positions=picks,
+            ))
+
+        return ItemAssignmentSolution(resolved_orders=warehouse_orders)
+
+    @abstractmethod
+    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
+        """Choose the picks of one order.
+
+        Args:
+            order: The order. Every article is in one line only.
+            locations: The locations that still have stock, for every article of the order.
+        """
 
     @staticmethod
     def _add_up_articles(order: Order) -> Order:
@@ -33,67 +74,33 @@ class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
             positions[pos.article_id] = replace(known, amount=known.amount + pos.amount) if known else pos
         return replace(order, order_positions=list(positions.values()))
 
-    @staticmethod
-    def _check_stock(order: Order, article_id: int, demand: int, found: int) -> None:
-        if found < demand:
-            raise ValueError(f"Order {order.order_id} needs {demand} of article {article_id}, "
-                             f"but only {found} are in stock.")
-
 
 class GreedyItemAssignment(ItemAssignment):
     """Greedy item assignment heuristic. Assigns items from locations with the highest inventory level first
     until demand is satisfied."""
 
     algo_name = "GIA"
-    def __init__(self, storage_locations: StorageLocations, **kwargs):
-        super().__init__(storage_locations, **kwargs)
-        self._location_lookup: dict[int, list[Location]] = {
-            article_id: sorted(locs, key=lambda l: -l.amount)
-            for article_id, locs in storage_locations.article_location_mapping.items()
-        }
 
-    def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
-        orders = input_data
+    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
+        resolved = []
+        for pos in order.order_positions:
+            remaining = pos.amount
+            for loc in sorted(locations[pos.article_id], key=lambda l: -l.amount):
+                if remaining <= 0:
+                    break
 
-        all_article_ids: set[int] = {
-            pos.article_id
-            for order in orders
-            for pos in order.order_positions
-        }
+                pick_qty = min(remaining, loc.amount)
+                resolved.append(PickPosition(
+                    order_number=pos.order_number,
+                    article_id=pos.article_id,
+                    amount=pos.amount,
+                    pick_node=(loc.x, loc.y),
+                    in_store=pick_qty,
+                    article_name=pos.article_name,
+                ))
+                remaining -= pick_qty
 
-        warehouse_orders = []
-        for order in map(self._add_up_articles, orders):
-            resolved = []
-            for pos in order.order_positions:
-                sorted_locs = self._location_lookup[pos.article_id]
-                remaining = pos.amount
-
-                for loc in sorted_locs:
-                    if remaining <= 0:
-                        break
-
-                    pick_qty = min(remaining, loc.amount)
-                    resolved.append(PickPosition(
-                        order_number=pos.order_number,
-                        article_id=pos.article_id,
-                        amount=pos.amount,
-                        pick_node=(loc.x, loc.y),
-                        in_store=pick_qty,
-                        article_name=pos.article_name,
-                    ))
-                    remaining -= pick_qty
-
-                self._check_stock(order, pos.article_id, pos.amount, pos.amount - remaining)
-
-            warehouse_orders.append(WarehouseOrder(
-                order_id=order.order_id,
-                parent_order_id=order.parent_order_id,
-                due_date=order.due_date,
-                order_date=order.order_date,
-                pick_positions=resolved,
-            ))
-
-        return ItemAssignmentSolution(resolved_orders=warehouse_orders)
+        return resolved
 
 
 class NearestNeighborItemAssignment(ItemAssignment):
@@ -120,52 +127,13 @@ class NearestNeighborItemAssignment(ItemAssignment):
         self.distance_matrix = distance_matrix
         self.start_node = start_node
 
-        # Build article-location mappings
-        self.article_location_mapping, self.location_article_mapping = self._build_mappings()
-
-    def _build_mappings(self):
-        """Build article-location and location-article mappings."""
-        article_location_mapping = {}
-        location_article_mapping = {}
-
-        for loc in self.storage_locations.locations:
-            if loc.article_id not in article_location_mapping:
-                article_location_mapping[loc.article_id] = []
-            article_location_mapping[loc.article_id].append(loc)
-
-        for loc in self.storage_locations.locations:
-            if (loc.x, loc.y) not in location_article_mapping:
-                location_article_mapping[(loc.x, loc.y)] = loc.article_id
-
-        return article_location_mapping, location_article_mapping
-
-    def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
-        orders = deepcopy(input_data)
-        warehouse_orders = []
-        for order in map(self._add_up_articles, orders):
-            resolved = self._select_for_order(order)
-            warehouse_orders.append(WarehouseOrder(order_id=order.order_id,
-                                                   parent_order_id=order.parent_order_id,
-                                                   due_date=order.due_date,
-                                                   order_date=order.order_date,
-                                                   pick_positions=resolved,
-                                                   ))
-
-        return ItemAssignmentSolution(resolved_orders=warehouse_orders)
-
-    def _select_for_order(self, order: Order) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
         """Select pick locations for a single order using nearest neighbor."""
         resolved = []
         current_loc = self.start_node
         positions = {pos.article_id: pos for pos in order.order_positions}
-        remaining = {}
-        candidates = []
-
-        for sku, pos in positions.items():
-            locations = self.storage_locations.get_locations_by_article_id(sku)
-            self._check_stock(order, sku, pos.amount, sum(loc.amount for loc in locations))
-            remaining[sku] = pos.amount
-            candidates += [loc for loc in locations if loc.amount > 0]
+        remaining = {sku: pos.amount for sku, pos in positions.items()}
+        candidates = [loc for sku in positions for loc in locations[sku]]
 
         while candidates := [loc for loc in candidates if remaining[loc.article_id] > 0]:
             # Select location with min distance to current_loc
@@ -206,26 +174,6 @@ class PriorityItemAssignment(ItemAssignment):
         self.storage_locations = storage_locations
         self.distance_matrix = distance_matrix
         self.q_max = max((loc.amount for loc in storage_locations.locations), default=1)
-
-    def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
-        orders = deepcopy(input_data)
-        warehouse_orders = []
-
-        for order in map(self._add_up_articles, orders):
-            pick_positions = self._select_for_order(order)
-            warehouse_orders.append(WarehouseOrder(
-                order_id=order.order_id,
-                parent_order_id=order.parent_order_id,
-                due_date=order.due_date,
-                order_date=order.order_date,
-                pick_positions=pick_positions,
-            ))
-
-        return ItemAssignmentSolution(resolved_orders=warehouse_orders)
-
-    @abstractmethod
-    def _select_for_order(self, order: Order) -> list[PickPosition]:
-        pass
 
     def _select_for_sku(
         self,
@@ -287,7 +235,6 @@ class PriorityItemAssignment(ItemAssignment):
             order_pos = pos_by_sku.get(sku)
             if not order_pos:
                 continue
-            self._check_stock(order, sku, order_pos.amount, sum(qty for _, qty in locs_and_qtys))
             for loc, pick_qty in locs_and_qtys:
                 pick_positions.append(PickPosition(
                     order_number=order_pos.order_number,
@@ -315,7 +262,7 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
         self.routing_class_kwargs = routing_class_kwargs
         self.start_node = routing_class_kwargs["start_node"]
 
-    def _select_for_order(self, order: Order) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
         demand_per_sku = {pos.article_id: pos.amount for pos in order.order_positions}
         if not demand_per_sku:
             return []
@@ -323,15 +270,14 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
         # Find sku with least nr of storage locations (most constrained -> we have to visit anyway)
         rarest_sku = min(
             demand_per_sku.keys(),
-            key=lambda sku: len(self.storage_locations.get_locations_by_article_id(sku) or [])
+            key=lambda sku: len(locations[sku])
         )
-        rarest_locations = self.storage_locations.get_locations_by_article_id(rarest_sku)
 
         best_selection = None
         best_tour_length = float('inf')
 
-        for anchor in rarest_locations:
-            selection = self._select_with_anchor(anchor, demand_per_sku)
+        for anchor in locations[rarest_sku]:
+            selection = self._select_with_anchor(anchor, demand_per_sku, locations)
             pick_positions = self._to_pick_positions(selection, order)
             tour_length = self._calc_tour_length(pick_positions)
 
@@ -341,19 +287,18 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
 
         return self._to_pick_positions(best_selection or {}, order)
 
-    def _select_with_anchor(self, anchor: Location, demand_per_sku: dict) -> dict:
+    def _select_with_anchor(self, anchor: Location, demand_per_sku: dict,
+                            locations: dict[int, list[Location]]) -> dict:
         selection = {}
 
         for sku, demand in demand_per_sku.items():
-            sku_locations = self.storage_locations.get_locations_by_article_id(sku)
-
             preselected = [anchor] if anchor.article_id == sku else []
             initial_qty = anchor.amount if anchor.article_id == sku else 0
 
             priority_fn = lambda loc, a=anchor: self._priority_single(loc, a)
 
             selected = self._select_for_sku(
-                sku_locations, demand, priority_fn, preselected, initial_qty
+                locations[sku], demand, priority_fn, preselected, initial_qty
             )
             selection[sku] = self._assign_quantities(selected, demand)
 
@@ -389,7 +334,7 @@ class MinMaxItemAssignment(PriorityItemAssignment):
         super().__init__(storage_locations, distance_matrix, **kwargs)
         self.start_node = start_node
 
-    def _select_for_order(self, order: Order) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
         demand_per_sku = {pos.article_id: pos.amount for pos in order.order_positions}
         if not demand_per_sku:
             return []
@@ -398,20 +343,18 @@ class MinMaxItemAssignment(PriorityItemAssignment):
 
         skus_sorted = sorted(
             demand_per_sku.keys(),
-            key=lambda sku: len(self.storage_locations.get_locations_by_article_id(sku) or [])
+            key=lambda sku: len(locations[sku])
         )
 
         selection = {}
 
         for sku in skus_sorted:
             demand = demand_per_sku[sku]
-            sku_locations = self.storage_locations.get_locations_by_article_id(sku)
-
             # Priority: MAX distance to Ñ (capture current state)
             current_selected = set(selected_positions)
             priority_fn = lambda loc, sel=current_selected: self._priority_minmax(loc, sel)
 
-            selected = self._select_for_sku(sku_locations, demand, priority_fn)
+            selected = self._select_for_sku(locations[sku], demand, priority_fn)
             selection[sku] = self._assign_quantities(selected, demand)
 
             # Update Ñ
@@ -445,7 +388,7 @@ class MinMinItemAssignment(PriorityItemAssignment):
         super().__init__(storage_locations, distance_matrix, **kwargs)
         self.start_node = start_node
 
-    def _select_for_order(self, order: Order) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
         demand_per_sku = {pos.article_id: pos.amount for pos in order.order_positions}
         if not demand_per_sku:
             return []
@@ -454,19 +397,17 @@ class MinMinItemAssignment(PriorityItemAssignment):
 
         skus_sorted = sorted(
             demand_per_sku.keys(),
-            key=lambda sku: len(self.storage_locations.get_locations_by_article_id(sku) or [])
+            key=lambda sku: len(locations[sku])
         )
 
         selection = {}
 
         for sku in skus_sorted:
             demand = demand_per_sku[sku]
-            sku_locations = self.storage_locations.get_locations_by_article_id(sku)
-
             current_selected = set(selected_positions)
             priority_fn = lambda loc, sel=current_selected: self._priority_minmin(loc, sel)
 
-            selected = self._select_for_sku(sku_locations, demand, priority_fn)
+            selected = self._select_for_sku(locations[sku], demand, priority_fn)
             selection[sku] = self._assign_quantities(selected, demand)
 
             for loc in selected:

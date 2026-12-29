@@ -5,7 +5,17 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 
 ## Unreleased
 
+### Added
+
+- `StorageLocations.copy()` and `StorageLocations.take()`. `take` lowers the stock by the picked pieces
+  and raises an error if more is taken than is there.
+
 ### Changed
+
+- Item assignment plans the orders one after another, and each order takes its goods from the stock.
+  Before, every order saw the full stock. Results change only if several orders need the same article
+  and it is at several locations. An error is raised only if the stock does not cover all orders
+  together.
 
 - The methods with Gurobi raise an error if they find no solution. Before, they returned the
   distance 0 or no tours. `time_limit_reached` in the result says that the time ran out and a

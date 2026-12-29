@@ -1,6 +1,7 @@
 """The solution check accepts what the algorithms build and finds every planted error."""
 
 import random
+from collections import Counter
 from dataclasses import replace
 from itertools import product
 
@@ -45,6 +46,7 @@ def _domain(warehouse, articles, locations, orders, resources):
 
 
 def _random_domain(seed):
+    """Six orders and a stock that is hardly larger than what they need together."""
     rng = random.Random(seed)
     warehouse = Warehouse(rng.randint(2, 5), 8, dist_aisle=rng.choice([1, 2.5]),
                           dist_pick_locations=rng.choice([1, 2]))
@@ -59,6 +61,14 @@ def _random_domain(seed):
         if line.amount > 1 and rng.random() < 0.5:  # list the article twice
             line.amount -= 1
             order.order_positions.append(OrderPosition(order.order_id, line.article_id, 1))
+    needed = Counter()
+    for order in orders:
+        for line in order.order_positions:
+            needed[line.article_id] += line.amount
+    for article in range(6):
+        first, second = locations[article], locations[article + 6]
+        first.amount = rng.randint(0, needed[article])
+        second.amount = needed[article] - first.amount + rng.randint(0, 1)
     # An order has up to 12 pieces from 6 locations, so every single order fits on the cart.
     limits = {DimensionType.ITEMS: 12, DimensionType.WEIGHT: 30, DimensionType.VOLUME: 36,
               DimensionType.ORDERS: 2, DimensionType.ORDERLINES: 6}
@@ -101,9 +111,6 @@ def test_solutions_of_the_algorithms_pass(assignment, batching):
         seed = 1000 * ASSIGNMENTS.index(assignment) + 100 * BATCHINGS.index(batching) + number
         warehouse, domain = _random_domain(seed)
         routes = _routes(warehouse, domain, assignment, batching, router, full_route)
-        # Item assignment sees the full stock for every order, so there must be enough for all.
-        for location in domain.storage.locations:
-            location.amount *= len(domain.orders.orders)
         check_solution(domain, routes)
         jobs = build_jobs(routes, domain.resources)
         for scheduler in SCHEDULERS:
@@ -150,20 +157,18 @@ def test_wrong_goods_are_found(change, message):
         check_solution(domain, [_change_picks(routes[0], change), routes[1]])
 
 
-def _shirts(stock):
-    """Two orders of 3 shirts each, which are on two tours."""
+def test_orders_together_do_not_take_more_than_the_stock():
+    """Two orders on two tours take 3 shirts each from the same location."""
     warehouse = Warehouse(3, 5)
     cart = PickCart(1, [3], [DimensionType.ITEMS], n_boxes=1, box_can_mix_orders=True)
     domain = _domain(
-        warehouse, [Article(1, weight=1)], stock,
+        warehouse, [Article(1, weight=1)], [Location(1, 2, 1, 6)],
         [Order(i, due_date=1, order_date=0, order_positions=[OrderPosition(i, 1, 3)]) for i in (1, 2)],
         [Resource(0, speed=1, time_per_pick=5, tour_setup_time=10, pick_cart=cart)])
-    return domain, _routes(warehouse, domain, GreedyItemAssignment, OrderNrFifoBatching, SShapeRouting, True)
-
-
-def test_orders_together_do_not_take_more_than_the_stock():
-    domain, routes = _shirts([Location(1, 2, 1, 3)])
+    routes = _routes(warehouse, domain, GreedyItemAssignment, OrderNrFifoBatching, SShapeRouting, True)
     assert len(routes) == 2
+    check_solution(domain, routes)
+    domain.storage.locations[0].amount = 3
     message = r"^6 of article 1 are taken from \(1, 2\), but the stock is 3$"
     with pytest.raises(ValueError, match=message):
         check_solution(domain, routes)

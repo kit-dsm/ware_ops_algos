@@ -91,6 +91,10 @@ wants in total.
    order 7: 1 of 1 mug at (3, 1)
    order 8: 2 of 2 mug at (3, 1)
 
+The orders are planned one after another, and each one takes its goods from the stock. So the first
+orders choose first, and another sequence can give other tours. It is an error if the stock does not
+cover all orders together.
+
 Tour
 ----
 
@@ -149,6 +153,7 @@ all errors.
 
 ==========  ==========================================================================================
 Goods       Every order gets exactly the pieces that it wants, and the article lies where it is picked.
+Stock       All orders together take no more from a location than its stock.
 Cart        The goods of a tour fit on the cart.
 Route       The tour leads from the start to the end, passes every pick, and its distance is right.
 Schedule    Every tour is done once. The picker has enough time for setup, walking and picking, and
@@ -171,8 +176,7 @@ The same tour without order 8 is an error:
 
    order 8: article 2 misses 2
 
-All orders together must not take more than the stock of a location. A late order is not an error.
-Without the scheduled jobs, the schedule is not checked.
+A late order is not an error. Without the scheduled jobs, the schedule is not checked.
 
 Classes
 -------
