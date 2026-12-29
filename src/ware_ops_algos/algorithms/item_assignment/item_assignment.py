@@ -98,8 +98,8 @@ class GreedyItemAssignment(ItemAssignment):
 
 class NearestNeighborItemAssignment(ItemAssignment):
     """
-    Simple nearest neighborhood based item assignment heuristic. Selects closest to the current location until demand
-    is satisfied.
+    Nearest neighbor based item assignment heuristic. Always goes on to the nearest location of any article
+    that the order still needs, until the demand is satisfied.
 
     Based on:
         Weidinger, F., Boysen, N., & Schneider, M. (2019). Picker routing
@@ -157,39 +157,37 @@ class NearestNeighborItemAssignment(ItemAssignment):
         """Select pick locations for a single order using nearest neighbor."""
         resolved = []
         current_loc = self.start_node
+        positions = {pos.article_id: pos for pos in order.order_positions}
+        remaining = {}
+        candidates = []
 
-        for pos in order.order_positions:
-            sku = pos.article_id
-            demand = pos.amount
-            fulfilled = 0
+        for sku, pos in positions.items():
+            locations = self.storage_locations.get_locations_by_article_id(sku)
+            self._check_stock(order, sku, pos.amount, sum(loc.amount for loc in locations))
+            remaining[sku] = pos.amount
+            candidates += [loc for loc in locations if loc.amount > 0]
 
-            candidates = self.storage_locations.get_locations_by_article_id(sku).copy()
+        while candidates := [loc for loc in candidates if remaining[loc.article_id] > 0]:
+            # Select location with min distance to current_loc
+            nearest = min(
+                candidates,
+                key=lambda loc: self.distance_matrix.at[current_loc, (loc.x, loc.y)]
+            )
+            pos = positions[nearest.article_id]
+            pick_qty = min(remaining[nearest.article_id], nearest.amount)
 
-            while fulfilled < demand and candidates:
-                # Select location with min distance to current_loc
-                nearest = min(
-                    candidates,
-                    key=lambda loc: self.distance_matrix.at[current_loc, (loc.x, loc.y)]
-                )
+            resolved.append(PickPosition(
+                order_number=pos.order_number,
+                article_id=pos.article_id,
+                amount=pos.amount,
+                pick_node=(nearest.x, nearest.y),
+                in_store=pick_qty,
+                article_name=pos.article_name,
+            ))
 
-                pick_qty = min(demand - fulfilled, nearest.amount)
-
-                resolved.append(PickPosition(
-                        order_number=pos.order_number,
-                        article_id=pos.article_id,
-                        amount=pos.amount,
-                        pick_node=(nearest.x, nearest.y),
-                        in_store=pick_qty,
-                        article_name=pos.article_name,
-                    ))
-
-                fulfilled += pick_qty
-                current_loc = (nearest.x, nearest.y)
-
-                # Remove this location from candidates
-                candidates.remove(nearest)
-
-            self._check_stock(order, sku, demand, fulfilled)
+            remaining[nearest.article_id] -= pick_qty
+            current_loc = (nearest.x, nearest.y)
+            candidates = [loc for loc in candidates if loc is not nearest]
 
         return resolved
 

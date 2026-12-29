@@ -9,6 +9,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 
 - Batching raises an error if an order does not fit on the cart. Before, some algorithms left the
   order out and others put it on an overfull cart.
+- Nearest neighbor item assignment always goes to the nearest location of any article that the
+  order still needs, as in Weidinger, Boysen and Schneider (2019). Before, it went through the
+  order lines one after the other. Results for scattered storage change.
 
 ### Added
 
