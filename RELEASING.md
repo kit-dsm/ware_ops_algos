@@ -3,7 +3,7 @@
 A release can be made from `main` at any time if
 
 - the tests pass,
-- `CHANGELOG.md` lists every change since the last release and names the results that change,
+- `CHANGELOG.md` names the changes that affect results or the interface,
 - the pipelines have run with the new version on the sample below and `CHANGELOG.md` explains every changed result,
 - no result of the sample is better than a proven optimum,
 - no known error was introduced since the last release.
