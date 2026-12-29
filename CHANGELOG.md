@@ -16,7 +16,6 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   Before, every order saw the full stock. Results change only if several orders need the same article
   and it is at several locations. An error is raised only if the stock does not cover all orders
   together.
-
 - The methods with Gurobi raise an error if they find no solution. Before, they returned the
   distance 0 or no tours. `time_limit_reached` in the result says that the time ran out and a
   better solution may exist.
