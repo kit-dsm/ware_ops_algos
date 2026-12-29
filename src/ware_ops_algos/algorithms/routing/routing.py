@@ -1,3 +1,19 @@
+"""The descriptions of the routers refer to the following publications.
+
+- Hall, R. W. (1993). Distance approximations for routing manual pickers in a warehouse.
+  IIE Transactions 25(4), 76-87. https://doi.org/10.1080/07408179308964306
+- Heßler, K. and Irnich, S. (2024). Exact solution of the single-picker routing problem with scattered
+  storage. INFORMS Journal on Computing 36(6), 1417-1435. https://doi.org/10.1287/ijoc.2023.0075
+- Lüke, L., Heßler, K. and Irnich, S. (2024). The single picker routing problem with scattered storage:
+  modeling and evaluation of routing and storage policies. OR Spectrum 46(3), 909-951.
+  https://doi.org/10.1007/s00291-024-00760-4
+- Petersen, C. G. (1997). An evaluation of order picking routeing policies. International Journal of
+  Operations & Production Management 17(11), 1098-1111. https://doi.org/10.1108/01443579710177860
+- Ratliff, H. D. and Rosenthal, A. S. (1983). Order-picking in a rectangular warehouse: a solvable case
+  of the traveling salesman problem. Operations Research 31(3), 507-521.
+  https://doi.org/10.1287/opre.31.3.507
+"""
+
 from typing import Optional
 from collections import defaultdict
 
@@ -135,21 +151,26 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
 
 
 class HeuristicRouting(Routing, ABC):
-    """Base class of the routing heuristics. They all share these assumptions.
+    """Base class of the routing heuristics.
 
-    - The warehouse is one block of parallel aisles. The front cross aisle is at
-      `min_aisle_position`, the rear one at `max_aisle_position`.
-    - The picker reaches both sides of an aisle and can turn around everywhere.
-    - The way starts at `start_node` and goes to `closest_node_to_start`, which is at the front.
-      S-shape and Return also work if it is at the rear. Midpoint, Largest Gap and U-shape do not,
-      and they do not check it.
-    - After the last pick, the picker walks the shortest way to `end_node`. With `fixed_depot=False`
-      the tour ends at the front of the aisle instead.
-    - All distances come from `distance_matrix`.
-    - The pick list has at least one pick. The capacity of the cart does not matter here.
+    The heuristics assume parallel aisles between a front cross aisle at `min_aisle_position` and a rear
+    cross aisle at `max_aisle_position`. The picker reaches the storage locations on both sides of an
+    aisle and can turn around at any position. In a warehouse with two blocks, each aisle is treated as
+    continuous from front to rear, and the middle cross aisle is not used as a separate block boundary.
+    Except for nearest neighbor, the heuristics use it only on the path from the last pick to the end
+    point.
 
-    A router adds up the distances of all its pick lists. Call `reset_parameters()` before the next
-    one. U-shape does this itself.
+    The tour starts at `start_node` and reaches the aisles at `closest_node_to_start`. Midpoint and
+    Largest gap require this node to be at the front, which is not checked. If it is not at the first
+    aisle containing picks, both still follow the front cross aisle from left to right, which can lengthen
+    the tour. The other heuristics also accept a node at the rear. At the end of the tour, the picker takes
+    the shortest path to `end_node` or, with `fixed_depot=False`, to the front of the current aisle.
+
+    All distances are taken from `distance_matrix`. The pick list must contain at least one pick, and the
+    capacity of the cart is not considered. Since `solve()` resets the router, the same router can be used
+    for several pick lists.
+
+    The assumptions about the aisles do not apply to `UShapeRouting`, which requires a different graph.
     """
 
     def __init__(self,
@@ -254,19 +275,12 @@ class HeuristicRouting(Routing, ABC):
 
 
 class SShapeRouting(HeuristicRouting):
-    """**Rule.** The picker visits the aisles with picks from left to right and walks through each one,
-    alternately from the front and from the rear.
+    """The aisles containing picks are visited from left to right and traversed completely, alternately
+    from front to rear and from rear to front. The last aisle is left on the shortest path to the end
+    point, so the picker turns around after the last pick if this aisle was entered from the front. If the
+    tour does not start at the first aisle containing picks, the picker moves to this aisle first.
 
-    **Special cases.**
-
-    - Last aisle: the picker takes the shortest way to the end after the last pick. If the number of
-      aisles with picks is odd, this means turning around.
-    - One aisle with picks: enter it, pick and turn around.
-    - Start point not at the first aisle: first go to the first aisle with picks.
-
-    **Source.** Lüke, Heßler and Irnich (2024), The single picker routing problem with scattered
-    storage, OR Spectrum 46, p. 919-921. They name Hall (1993) as the origin. That paper was not
-    available for this comparison.
+    Hall (1993), as described in Lüke et al. (2024).
     """
     algo_name = "SShapeRouting"
 
@@ -325,17 +339,11 @@ class SShapeRouting(HeuristicRouting):
 
 
 class ReturnRouting(HeuristicRouting):
-    """**Rule.** The picker visits the aisles with picks from left to right, enters each one at the
-    front, walks to the last pick and returns to the front.
+    """The aisles containing picks are visited from left to right. Each of them is entered from the front
+    cross aisle, followed up to the last pick and left at the front again. If the tour starts at the rear
+    cross aisle, every aisle is entered and left at the rear instead.
 
-    **Special cases.**
-
-    - Start point at the rear: every aisle is entered and left at the rear.
-    - Start point not at the first aisle: first go to the first aisle with picks.
-
-    **Source.** Lüke, Heßler and Irnich (2024), The single picker routing problem with scattered
-    storage, OR Spectrum 46, p. 921. They name Petersen (1997) as the origin. That paper was not
-    available for this comparison.
+    Petersen (1997), as described in Lüke et al. (2024).
     """
     algo_name = "ReturnRouting"
 
@@ -380,24 +388,15 @@ class ReturnRouting(HeuristicRouting):
 
 
 class MidpointRouting(HeuristicRouting):
-    """**Rule.** The middle divides the aisles into a front and a rear half. The picker collects the
-    front half from the front, from left to right. Then the picker walks through the last aisle with
-    picks to the rear, collects the rear half from the rear, and returns through the first aisle with
-    picks.
+    """The aisles are divided into a front and a rear half. The first and the last aisle containing picks
+    are traversed completely. In all other aisles, picks in the front half are collected from the front
+    cross aisle and picks in the rear half from the rear cross aisle. If the rear half contains no picks,
+    every aisle is entered and left at the front.
 
-    **Special cases.**
+    A pick exactly in the middle belongs to the front half. If only one aisle contains picks, the picker
+    turns around after the last pick.
 
-    - Nothing in the rear half: enter every aisle from the front and turn around.
-    - One aisle with picks: enter it, pick and turn around.
-    - Pick exactly in the middle: it belongs to the front half.
-    - Start point not at the first aisle: the front half is still collected from left to right, so
-      parts of the front are walked more often.
-
-    **Source.** Lüke, Heßler and Irnich (2024), The single picker routing problem with scattered
-    storage, OR Spectrum 46, p. 923-924. The source differs on an empty rear half: the rules on p.
-    923 always walk through the first and the last aisle, the example on p. 933 turns around as
-    here. A pick in the middle may be taken from both sides there. They name Hall (1993) as the
-    origin. That paper was not available for this comparison.
+    Hall (1993), as described in Lüke et al. (2024).
     """
     algo_name = "MidpointRouting"
 
@@ -568,26 +567,17 @@ class MidpointRouting(HeuristicRouting):
 
 
 class LargestGapRouting(HeuristicRouting):
-    """**Rule.** The picker walks through the last aisle with picks to the rear and returns through the
-    first one. In every other aisle the picker leaves out the largest gap. This is the longest part
-    without a pick: between two picks, before the first pick or behind the last pick. Picks before the
-    gap are collected from the front, picks behind it from the rear.
+    """The first and the last aisle containing picks are traversed completely. In all other aisles, the
+    largest gap is skipped: picks in front of it are collected from the front cross aisle and picks behind
+    it from the rear cross aisle. A gap is the distance between two adjacent picks, between the front cross
+    aisle and the first pick, or between the last pick and the rear cross aisle. If the rear half of the
+    aisles contains no picks, every aisle is entered and left at the front.
 
-    **Special cases.**
+    If several gaps are equally large, the one closest to the front is skipped, but the gap in front of the
+    first pick only if it is larger than all others. If only one aisle contains picks, the picker turns
+    around after the last pick.
 
-    - Nothing in the rear half: enter every aisle from the front and turn around.
-    - One aisle with picks: enter it, pick and turn around.
-    - Equal gaps: the one closest to the front counts, but the part before the first pick only if it
-      is larger than all others.
-    - Pick exactly in the middle: it belongs to the front half.
-    - Start point not at the first aisle: the picker passes the front of all aisles from left to right,
-      even if nothing is picked there. The first aisle with picks is left out. The tour can be longer
-      than the rule needs.
-
-    **Source.** Lüke, Heßler and Irnich (2024), The single picker routing problem with scattered
-    storage, OR Spectrum 46, p. 922. The source differs on an empty rear half: there the picker
-    always walks through the first and the last aisle. They name Hall (1993) as the origin. That
-    paper was not available for this comparison.
+    Hall (1993), as described in Lüke et al. (2024).
     """
     algo_name = "LargestGapRouting"
 
@@ -680,15 +670,9 @@ class LargestGapRouting(HeuristicRouting):
 
 
 class NearestNeighbourhoodRouting(HeuristicRouting):
-    """**Rule.** The picker always goes to the nearest location that is still to be visited.
-
-    **Special cases.**
-
-    - Equal distances: the pick that comes first in the pick list.
-    - The first location is the nearest one to `closest_node_to_start`.
-    - The rule uses only the distances. So it works in every layout and with every start point.
-
-    **Source.** Missing.
+    """Beginning at `closest_node_to_start`, the picker always proceeds to the nearest remaining pick. If
+    several picks are equally close, the one that comes first in the pick list is chosen. Since only the
+    distances are used, the heuristic can be applied to any layout and any start point.
     """
     algo_name = "NearestNeighbourhoodRouting"
 
@@ -767,17 +751,11 @@ class NearestNeighbourhoodRouting(HeuristicRouting):
 
 
 class UShapeRouting(HeuristicRouting):
-    """**Rule.** For aisles with one lane on each side, connected at the front and at the rear. The picker
-    visits the aisles with picks from left to right, enters each one at the front of the right lane,
-    picks to the rear, changes to the left lane and picks back to the front.
+    """The aisles containing picks are visited from left to right. Each of them is entered at the front of the
+    right lane, which is followed to the rear, and left at the front of the left lane. Both lanes are
+    traversed completely, even if only one of them contains picks or all picks are close to the front.
 
-    **Special cases.**
-
-    - Picks on one side only, or only near the front: the picker still walks the whole U.
-    - Every two neighboring lanes are one aisle. An odd number of lanes raises an error.
-    - No picks: the picker only walks from the start to the end.
-
-    **Source.** Missing.
+    The lanes are paired to aisles from left to right, and an odd number of lanes raises an error.
     """
 
     algo_name = "UShapeRouting"
@@ -986,8 +964,7 @@ class PickListRouting(HeuristicRouting):
 
 
 class ExactRouting(Routing, ABC):
-    """Base class of the exact methods that use Gurobi.
-    """
+    """Base class of the exact methods that use Gurobi."""
 
     def __init__(self,
                  start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
@@ -1003,18 +980,15 @@ class ExactRouting(Routing, ABC):
 
 
 class ExactTSPRouting(ExactRouting):
-    """Base class of the methods that find the best sequence of the picks with Gurobi (traveling salesman
-    problem). They use only the distances, so they work in every layout.
+    """Base class of the methods that model the sequence of the picks as a traveling salesman problem and
+    solve it with Gurobi. Since only the distances are used, they can be applied to any layout.
 
-    **Limits.**
+    Gurobi stops after `set_time_limit` seconds. If a tour has been found by then, the best one is returned
+    and `time_limit_reached` is set in the result, because a shorter tour may exist. An error is raised if
+    no tour is found within the time limit or if none exists.
 
-    - Gurobi is needed. The license that comes with `gurobipy` allows only small pick lists.
-    - Gurobi stops after `set_time_limit` seconds. The result is then the best tour so far. It can be
-      longer than necessary, and the result does not say so.
-    - If Gurobi finds no tour, the distance is 0 and no error is raised.
-    - `big_m` has to be larger than the number of picks.
-
-    **Source.** Missing.
+    `big_m` must be at least the number of picks. The license included in `gurobipy` is limited to small
+    models and therefore to short pick lists.
     """
 
     def __init__(self,
@@ -1136,11 +1110,7 @@ class ExactTSPRouting(ExactRouting):
                                     n.node_type == NodeType.PICK or n.position not in pick_positions]
 
 class ExactTSPRoutingDistance(ExactTSPRouting):
-    """Minimizes the distance. Needs Gurobi, with the limits of `ExactTSPRouting`. The time limit is 300
-    seconds if none is given.
-
-    **Source.** Missing.
-    """
+    """Minimizes the distance of the tour. The default time limit is 300 seconds."""
     algo_name = "ExactTSPRoutingDistance"
 
     def __init__(self,
@@ -1183,11 +1153,8 @@ class ExactTSPRoutingDistance(ExactTSPRouting):
 
 
 class ExactTSPRoutingDistanceWithWeightPrecedence(ExactTSPRouting):
-    """Minimizes the distance, but heavier articles have to be picked before lighter ones. Articles with
-    the same weight can be picked in any sequence. Needs Gurobi, with the limits of `ExactTSPRouting`.
-    The time limit is 300 seconds if none is given.
-
-    **Source.** Missing.
+    """Minimizes the distance of the tour, where heavier articles are picked before lighter ones. Articles of
+    the same weight can be picked in any sequence. The default time limit is 300 seconds.
     """
     algo_name = "ExactTSPRoutingDistanceWithWeightPrecedence"
 
@@ -1254,23 +1221,19 @@ class ExactTSPRoutingDistanceWithWeightPrecedence(ExactTSPRouting):
 
 
 class RatliffRosenthalRouting(Routing):
-    """Finds a shortest tour. Gurobi is not needed.
+    """Determines a shortest tour by dynamic programming. The aisles are considered from left to right. After
+    each aisle, only the shortest of all partial tours that can be completed in the same way is kept.
 
-    **Rule.** The method goes through the aisles from left to right. After each aisle it keeps only the
-    shortest one of all partial tours that can be continued in the same way.
+    The method requires a warehouse with one block. The aisles are numbered from 1 to `n_aisles` and the
+    storage locations of each aisle from 1 to `n_pick_locations`. Adjacent aisles have the same distance
+    everywhere, as do adjacent storage locations. The length of the tour is calculated from these
+    distances and not from `distance_matrix`. The start and the end point are connected to the front of the
+    same aisle. Both connections are counted with the length `dist_end`, and `dist_start` is not used.
 
-    **Limits.**
+    With `gen_tour`, the predecessor matrix and the node indices are required. The sequence of the picks is
+    returned only together with the path.
 
-    - The warehouse is one block with cross aisles only at the front and at the rear.
-    - Aisles have the numbers 1 to `n_aisles`, locations 1 to `n_pick_locations`. All neighboring
-      aisles have the same distance, and so have all neighboring locations.
-    - The distance is calculated from these numbers and not from `distance_matrix`.
-    - Start and end are at the front of the same aisle. The way between them and the aisle counts as
-      two times `dist_end`; `dist_start` is not used.
-    - With `gen_tour`, the predecessor matrix and the node indices are needed.
-
-    **Source.** Ratliff and Rosenthal (1983), Order-picking in a rectangular warehouse: a solvable
-    case of the traveling salesman problem, Operations Research 31(3), p. 507-521.
+    Ratliff and Rosenthal (1983).
     """
     algo_name = "RatliffRosenthalRouting"
 
@@ -1650,22 +1613,17 @@ class RatliffRosenthalRouting(Routing):
 
 
 class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
-    """Chooses the storage locations and finds the tour together, so that the distance is as short as
-    possible. For scattered storage, where an article is at several locations. Gurobi is needed.
+    """Selects the storage locations and determines the tour in one step, so that the distance is minimal.
+    The method extends Ratliff/Rosenthal to scattered storage, where an article can be stored at several
+    locations. For each aisle, there are several possible paths that cover different quantities of the
+    articles, and an integer program solved with Gurobi selects the paths that cover the demand.
 
-    **Rule.** As Ratliff/Rosenthal, but with several possible ways through each aisle that pick
-    different amounts. Gurobi selects the ways so that the demand is met.
+    The input consists of order positions instead of picks. The assumptions of `RatliffRosenthalRouting`
+    about the warehouse, the start and the end point apply. There is no time limit, and an error is raised
+    if Gurobi does not find an optimal solution. The result contains the distance and the selected storage
+    locations, but no path. Its orders have no dates, because order positions have none.
 
-    **Limits.**
-
-    - The limits of `RatliffRosenthalRouting` apply.
-    - There is no time limit. If Gurobi finds no optimal solution, an error is raised.
-    - The result has the distance and the chosen locations, but no tour yet.
-    - The orders of the result have no dates, because the order positions have none.
-
-    **Source.** Heßler and Irnich (2024), Exact solution of the single-picker routing problem with
-    scattered storage, INFORMS Journal on Computing 36(6), p. 1417-1435,
-    https://doi.org/10.1287/ijoc.2023.0075. Not compared with the code yet.
+    Heßler and Irnich (2024).
     """
 
     algo_name = "RatliffRosenthalScattered"
