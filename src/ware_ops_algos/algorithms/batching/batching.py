@@ -13,7 +13,7 @@ from ware_ops_algos.domain_models import PickCart, Articles
 
 
 class Batching(Algorithm[list[WarehouseOrder], BatchingSolution], ABC):
-    """Batching class to batch orders"""
+    """Batching class to batch orders. An order that does not fit on the cart is an error."""
 
     def __init__(self, pick_cart: PickCart, articles: Articles, **kwargs):
         # instance attributes
@@ -30,6 +30,11 @@ class Batching(Algorithm[list[WarehouseOrder], BatchingSolution], ABC):
     def _run(self, input_data: list[WarehouseOrder]) -> BatchingSolution:
         pass
 
+    def _check_orders_fit(self, orders: list[WarehouseOrder]) -> None:
+        for order in orders:
+            if not self.capacity_checker.can_add_order([], order):
+                raise ValueError(f"Order {order.order_id} does not fit on the cart.")
+
 
 class PriorityBatching(Batching):
     """Priority batching class to batch orders based on sorting criterion."""
@@ -39,6 +44,7 @@ class PriorityBatching(Batching):
         pass
 
     def _run(self, input_data: list[WarehouseOrder]) -> BatchingSolution:
+        self._check_orders_fit(input_data)
         self.order_list = input_data
         sorted_orders = self._sorted_orders()
         batched_list: list[BatchObject] = []
@@ -55,12 +61,7 @@ class PriorityBatching(Batching):
                     batched_list.append(BatchObject(batch_id=batch_number, orders=current_batch))
                     batch_number += 1
 
-                # Check if order fits alone
-                if self.capacity_checker.can_add_order([], order):
-                    current_batch = [order]
-                else:
-                    print(f"Order {order.order_id} exceeds capacity, excluded")
-                    current_batch = []
+                current_batch = [order]
 
         if current_batch:
             batched_list.append(BatchObject(batch_id=batch_number, orders=current_batch))
@@ -184,6 +185,7 @@ class SavingsBatching(Batching, ABC):
 
 class ClarkAndWrightBatching(SavingsBatching):
     def _run(self, input_data: list[WarehouseOrder]) -> BatchingSolution:
+        self._check_orders_fit(input_data)
         self.order_list = input_data
         start_time = time.time()
 

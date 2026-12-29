@@ -165,6 +165,7 @@ class SeedBatching(Batching):
             self,
             input_data: list[WarehouseOrder],
     ) -> BatchingSolution:
+        self._check_orders_fit(input_data)
         remaining_orders = input_data.copy()
         batches: list[BatchObject] = []
 

@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 
 ## Unreleased
 
+### Changed
+
+- Batching raises an error if an order does not fit on the cart. Before, some algorithms left the
+  order out and others put it on an overfull cart.
+
 ### Added
 
 - `check_solution` raises an error if a solution cannot be carried out: wrong goods, overfull
