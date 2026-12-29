@@ -23,6 +23,8 @@ Results computed with earlier versions can change.
   took the times of the first picker.
 - Tours of routers that return no item sequence had a pick time of 0.
 - An article taken from several locations was counted several times against the weight of the cart.
+- Item assignment left out pieces that the stock does not cover, some algorithms without a message.
+  It now raises an error. Instances have to state enough stock.
 - A piece larger than a box is no longer accepted.
 - Three algorithm cards named classes that do not exist.
 - `LayoutParameters.end_connection_point` was `(None,)` instead of `None` by default.

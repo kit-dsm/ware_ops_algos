@@ -11,12 +11,23 @@ from ware_ops_algos.domain_models import Order, StorageLocations, Location
 
 
 class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
+    """Selects the locations from which the articles of the orders are picked.
+
+    An order that the stock does not cover is an error.
+    """
+
     def __init__(self, storage_locations: StorageLocations, **kwargs):
         super().__init__(**kwargs)
         self.storage_locations = storage_locations
 
     def _run(self, input_data: list[Order]) -> ItemAssignmentSolution:
         pass
+
+    @staticmethod
+    def _check_stock(order: Order, article_id: int, demand: int, found: int) -> None:
+        if found < demand:
+            raise ValueError(f"Order {order.order_id} needs {demand} of article {article_id}, "
+                             f"but only {found} are in stock.")
 
 
 class GreedyItemAssignment(ItemAssignment):
@@ -61,6 +72,8 @@ class GreedyItemAssignment(ItemAssignment):
                         article_name=pos.article_name,
                     ))
                     remaining -= pick_qty
+
+                self._check_stock(order, pos.article_id, pos.amount, pos.amount - remaining)
 
             warehouse_orders.append(WarehouseOrder(
                 order_id=order.order_id,
@@ -166,8 +179,7 @@ class NearestNeighborItemAssignment(ItemAssignment):
                 # Remove this location from candidates
                 candidates.remove(nearest)
 
-            if fulfilled < demand:
-                print(f"Could not fully fulfill article {sku}. Needed {demand}, got {fulfilled}")
+            self._check_stock(order, sku, demand, fulfilled)
 
         return resolved
 
@@ -266,6 +278,7 @@ class PriorityItemAssignment(ItemAssignment):
             order_pos = pos_by_sku.get(sku)
             if not order_pos:
                 continue
+            self._check_stock(order, sku, order_pos.amount, sum(qty for _, qty in locs_and_qtys))
             for loc, pick_qty in locs_and_qtys:
                 pick_positions.append(PickPosition(
                     order_number=order_pos.order_number,
