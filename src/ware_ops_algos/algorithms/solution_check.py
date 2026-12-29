@@ -1,0 +1,162 @@
+"""Checks whether a solution can be carried out.
+
+Loads, distances and times are calculated here and not with the classes that the algorithms use.
+An error in those would stay hidden otherwise.
+"""
+
+import math
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from itertools import pairwise
+
+from ware_ops_algos.algorithms.algorithm_interfaces import Route, ScheduledJob, WarehouseOrder
+from ware_ops_algos.domain_models import (
+    Article, BaseWarehouseDomain, DimensionType, LayoutNetwork, PickCart, Resource,
+)
+
+__all__ = ["check_solution"]
+
+TOLERANCE = 1e-6
+
+
+def check_solution(domain: BaseWarehouseDomain, routes: list[Route],
+                   jobs: list[ScheduledJob] | None = None) -> None:
+    """Raise ``ValueError`` with everything that makes the solution impossible.
+
+    Every route needs its batch. The schedule is checked only if ``jobs`` is given.
+    A late order is a result and not an error. Orders that take the same stock are not noticed.
+    """
+    if any(route.batch is None for route in routes):
+        raise ValueError("a tour has no batch")
+    pickers = {picker.id: picker for picker in domain.resources.resources}
+    articles = {article.article_id: article for article in domain.articles.articles}
+    errors = list(_goods(domain, routes))
+    for number, route in enumerate(routes):
+        errors += [f"tour {number}: {error}" for error in _route(domain.layout.layout_network, route)]
+    if jobs is None:
+        # Any picker may do the tour, so one cart that is large enough is sufficient.
+        for number, route in enumerate(routes):
+            overfull = [list(_cart(route, picker.pick_cart, articles)) for picker in pickers.values()]
+            if all(overfull):
+                errors += [f"tour {number}: {error}" for error in overfull[0]]
+    else:
+        errors += _schedule(pickers, articles, routes, jobs)
+    if errors:
+        raise ValueError("; ".join(errors))
+
+
+def _goods(domain: BaseWarehouseDomain, routes: list[Route]) -> Iterator[str]:
+    """The pieces that are picked add up to the orders and lie where they are picked."""
+    missing = defaultdict(Counter)
+    for order in domain.orders.orders:
+        for position in order.order_positions:
+            missing[order.order_id][position.article_id] += position.amount
+    stored = {((location.x, location.y), location.article_id)
+              for location in domain.storage.locations}
+    for route in routes:
+        for order in route.batch.orders:
+            for pick in order.pick_positions:
+                missing[order.order_id][pick.article_id] -= pick.in_store
+                if pick.in_store < 0:
+                    yield f"order {order.order_id}: {pick.in_store} of article {pick.article_id} picked"
+                if (tuple(pick.pick_node), pick.article_id) not in stored:
+                    yield f"order {order.order_id}: article {pick.article_id} is not at {pick.pick_node}"
+    for order_id, amounts in missing.items():
+        for article_id, amount in amounts.items():
+            if amount:
+                yield (f"order {order_id}: article {article_id} "
+                       + (f"misses {amount}" if amount > 0 else f"has {-amount} too many"))
+
+
+def _route(network: LayoutNetwork, route: Route) -> Iterator[str]:
+    """Every location is visited and the distance is long enough."""
+    index = {node: i for i, node in enumerate(network.distance_matrix.index)}
+    distances = network.distance_matrix.values
+    stops = {tuple(pick.pick_node) for pick in route.batch.pick_positions}
+
+    def length(walk: list) -> float:
+        return sum(distances[index[a], index[b]] for a, b in pairwise(walk))
+
+    known = [walk for walk in (route.route, route.item_sequence) if walk]
+    unknown = {tuple(node) for walk in (stops, *known) for node in walk} - set(index)
+    if unknown:
+        yield f"{sorted(unknown)} are not in the layout"
+        return
+    for walk in known:
+        if stops - set(walk):
+            yield f"{sorted(stops - set(walk))} are not visited"
+    tolerance = TOLERANCE * max(1, abs(route.distance))
+    if route.route:
+        if (route.route[0], route.route[-1]) != (network.start_node, network.end_node):
+            yield "the route does not lead from the start to the end"
+        way = length(route.route)
+        if not abs(route.distance - way) <= tolerance:
+            yield f"distance {route.distance:g}, but the route is {way:g} long"
+    # Without a sequence only the way to every single location is certain.
+    order = [route.item_sequence] if route.item_sequence else [[stop] for stop in stops]
+    least = max((length([network.start_node, *part, network.end_node]) for part in order), default=0)
+    if not route.distance >= least - tolerance:
+        yield f"distance {route.distance:g}, but the stops need {least:g}"
+
+
+def _load(order: WarehouseOrder, dimension: DimensionType, articles: dict[int, Article]) -> float:
+    if dimension == DimensionType.ORDERS:
+        return 1
+    if dimension == DimensionType.ORDERLINES:
+        return len(order.pick_positions)
+    if dimension == DimensionType.ITEMS:
+        return sum(pick.in_store for pick in order.pick_positions)
+    # The other dimensions are named like the attribute of the article.
+    return sum(pick.in_store * getattr(articles[pick.article_id], dimension.value)
+               for pick in order.pick_positions)
+
+
+def _cart(route: Route, cart: PickCart | None, articles: dict[int, Article]) -> Iterator[str]:
+    """The goods fit on the cart. Boxes that hold one order only are counted per order."""
+    if cart is None:
+        return
+    boxes = cart.n_boxes or 1
+    needed = Counter()
+    for dimension, capacity in zip(cart.dimensions, cart.capacities):
+        loads = {number: _load(order, dimension, articles)
+                 for number, order in enumerate(route.batch.orders)}
+        load = sum(loads.values())
+        if not load <= capacity * boxes + TOLERANCE:
+            yield f"{load:g} {dimension.value} on a cart for {capacity * boxes:g}"
+        for number, load in loads.items():
+            needed[number] = max(needed[number], math.ceil(load / capacity - TOLERANCE))
+    if not cart.box_can_mix_orders and needed.total() > boxes:
+        yield f"{needed.total()} boxes on a cart for {boxes}"
+
+
+def _schedule(pickers: dict[int, Resource], articles: dict[int, Article], routes: list[Route],
+              jobs: list[ScheduledJob]) -> Iterator[str]:
+    """Every tour is done once, and every picker has the time for it.
+
+    Only the end of a tour is used, because the start may be before or after the setup.
+    """
+    number_of = {route.order_numbers: number for number, route in enumerate(routes)}
+    scheduled = Counter()
+    free = defaultdict(float)
+    for entry in sorted(jobs, key=lambda entry: entry.end_time):
+        number = number_of.get(entry.order_numbers)
+        if number is None:
+            yield f"job {entry.job.job_id} is none of the tours"
+            continue
+        scheduled[number] += 1
+        if entry.picker_id not in pickers:
+            yield f"tour {number}: there is no picker {entry.picker_id}"
+            continue
+        route, picker = routes[number], pickers[entry.picker_id]
+        for error in _cart(route, picker.pick_cart, articles):
+            yield f"tour {number}: {error}"
+        earliest = (max(free[picker.id], entry.job.release_time) + (picker.tour_setup_time or 0)
+                    + route.distance / picker.speed
+                    + picker.time_per_pick * len(route.batch.pick_positions))
+        if not entry.end_time >= earliest - TOLERANCE * max(1, abs(earliest)):
+            yield (f"tour {number}: ends at {entry.end_time:g}, but picker {picker.id} needs "
+                   f"until {earliest:g}")
+        free[picker.id] = entry.end_time
+    for number in range(len(routes)):
+        if scheduled[number] != 1:
+            yield f"tour {number}: scheduled {scheduled[number]} times"

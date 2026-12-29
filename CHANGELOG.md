@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new minor version
 (0.x) may change the interface and a new patch version (0.x.y) only corrects errors.
 
+## Unreleased
+
+### Added
+
+- `check_solution` raises an error if a solution cannot be carried out: wrong goods, overfull
+  carts, wrong distances or impossible schedules.
+
 ## 0.2.1 (2026-12-29)
 
 Results computed with earlier versions can change.
