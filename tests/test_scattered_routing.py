@@ -3,7 +3,7 @@
 import random
 
 import pytest
-from test_router_distances import START, Warehouse
+from example_warehouse import START, Warehouse
 from test_solution_check import _domain
 
 from ware_ops_algos.algorithms import (
