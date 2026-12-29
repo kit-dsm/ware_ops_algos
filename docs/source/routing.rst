@@ -114,9 +114,3 @@ Sequence of the picks with Gurobi
 
 .. autoclass:: ware_ops_algos.algorithms.routing.routing.ExactTSPRoutingDistanceWithWeightPrecedence
    :no-members:
-
-.. autoclass:: ware_ops_algos.algorithms.routing.routing.ExactTSPRoutingTime
-   :no-members:
-
-.. autoclass:: ware_ops_algos.algorithms.routing.routing.ExactTSPRoutingMaxCompletionTime
-   :no-members:
