@@ -10,6 +10,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `check_solution` raises an error if a solution cannot be carried out: wrong goods, overfull
   carts, wrong distances or impossible schedules.
 
+### Fixed
+
+- Item assignment picks all pieces of an article that an order lists twice. It joins the order
+  lines of this article to one.
+
 ## 0.2.1 (2026-12-29)
 
 Results computed with earlier versions can change.

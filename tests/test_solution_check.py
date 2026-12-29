@@ -54,6 +54,11 @@ def _random_domain(seed):
     orders = [Order(i, due_date=rng.randint(50, 300), order_date=rng.randint(0, 50), order_positions=[
         OrderPosition(i, article, rng.randint(1, 4)) for article in rng.sample(range(6), rng.randint(1, 3))])
         for i in range(6)]
+    for order in orders:
+        line = order.order_positions[0]
+        if line.amount > 1 and rng.random() < 0.5:  # list the article twice
+            line.amount -= 1
+            order.order_positions.append(OrderPosition(order.order_id, line.article_id, 1))
     # An order has up to 12 pieces from 6 locations, so every single order fits on the cart.
     limits = {DimensionType.ITEMS: 12, DimensionType.WEIGHT: 30, DimensionType.VOLUME: 36,
               DimensionType.ORDERS: 2, DimensionType.ORDERLINES: 6}
