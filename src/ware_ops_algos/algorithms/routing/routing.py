@@ -69,6 +69,10 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
 
         self.execution_time = None
 
+    def solve(self, input_data):
+        self.reset_parameters()
+        return super().solve(input_data)
+
     @abstractmethod
     def _run(self, input_data: list[PickPosition]) -> RoutingSolution | CombinedRoutingSolution:
         """Concrete routing algorithms implement this and return a Route result."""
@@ -763,8 +767,6 @@ class UShapeRouting(HeuristicRouting):
         return current_source
 
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
-        self.reset_parameters()
-
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
 
@@ -855,7 +857,6 @@ class PickListRouting(HeuristicRouting):
                          distance_matrix, predecessor_matrix, picker, **kwargs)
 
     def _run(self, input_data: list[PickPosition]) -> RoutingSolution:
-        self.reset_parameters()
         self.current_order = list(input_data)  # needed for _walk_to_target bookkeeping
 
         entry_points = self._get_aisle_entry_points()
@@ -1301,7 +1302,6 @@ class RatliffRosenthalRouting(Routing):
         """ Entry point for solving the routing problem. """
         self.pick_list = input_data
         self.current_order = list(input_data)
-        self.reset_parameters()
         self.state_graph = nx.DiGraph()
         self.build_state_space()
         start_node = (1, ("0", "0", "0C"), "-")
@@ -1693,12 +1693,6 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
 
         # 4. Solve IP (Eq 1a-1d)
         route_edges = self._solve_ip()
-        print("DP PATH:")
-        for u, v, k, data in route_edges:
-            action = data.get("action")
-            print(f"  {u} -> {v}  action={action}  node={data.get('action_node')}  "
-                  f"cost={data['weight']}  supply={data.get('supply', {})}")
-        print(f"Total: {sum(d['weight'] for _, _, _, d in route_edges)}")
         # 5. Reconstruct tour
         self.distance = sum(d["weight"] for _, _, _, d in route_edges)
         self.T = self._construct_scattered_tour(route_edges)

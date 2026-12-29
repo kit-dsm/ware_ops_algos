@@ -150,7 +150,6 @@ class ExactTSPBatchingAndRoutingDistance(RoutingBatchingAssigning, ABC):
 
         self.big_m = big_m
         self.routing_algo = 'ExactTSPBatchingAndRouting'
-        self.mdl = gp.Model(self.routing_algo)
 
     def _run(self, pick_list: list[PickPosition] = None):
 
@@ -159,6 +158,7 @@ class ExactTSPBatchingAndRoutingDistance(RoutingBatchingAssigning, ABC):
         self.pick_list = pick_list
 
         start_time = time.time()
+        self.mdl = gp.Model(self.routing_algo)
         self._set_routing_parameters()
         self._set_decision_variables()
         self._set_objective()
@@ -364,7 +364,6 @@ class ExactTSPBatchingAndRoutingMaxCompletionTime(RoutingBatchingAssigning):
                          picker, gen_tour, gen_item_sequence, **kwargs)
 
         self.algo_name = 'ExactTSPBatchingAndRouting'
-        self.mdl = gp.Model(self.algo_name)
 
         self.big_m = big_m
 
@@ -377,6 +376,7 @@ class ExactTSPBatchingAndRoutingMaxCompletionTime(RoutingBatchingAssigning):
         self.pick_list = pick_list
 
         start_time = time.time()
+        self.mdl = gp.Model(self.algo_name)
         self._set_routing_parameters()
         self._set_decision_variables()
         self._set_objective()
@@ -588,7 +588,6 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
             time_limit=time_limit,
             **kwargs,
         )
-        self.mdl = gp.Model(self.algo_name)
 
         # New variables (set in _set_decision_variables)
         self.a = None   # batch-active indicator
@@ -609,6 +608,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
                 pick_list.append(pos)
         self.pick_list = pick_list
         start_time = time.time()
+        self.mdl = gp.Model(self.algo_name)
 
         self._set_routing_parameters()
         self._set_decision_variables()

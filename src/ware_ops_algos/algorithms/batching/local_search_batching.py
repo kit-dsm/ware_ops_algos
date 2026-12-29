@@ -218,7 +218,6 @@ class LocalSearchBatching(Batching):
 
         key = tuple(sorted(o.order_id for o in orders))
         if key not in self._route_cache:
-            self._router.reset_parameters()
             pick_list = [pos for order in orders for pos in order.pick_positions]
             sol = self._router.solve(pick_list)
             self._route_cache[key] = sol.route.distance

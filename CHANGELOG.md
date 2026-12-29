@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new minor version
 (0.x) may change the interface and a new patch version (0.x.y) only corrects errors.
 
+## Unreleased
+
+### Fixed
+
+- A router can solve several tours without `reset_parameters()` in between. Before, some routers
+  added the distances of the tours.
+
 ## 0.3.0 (2026-12-29)
 
 Results with Midpoint routing and with nearest neighbor item assignment change.
