@@ -13,6 +13,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 
 ### Removed
 
+- `ExactTSPRoutingTime` and `ExactTSPRoutingMaxCompletionTime`. The first one
+  returned a time as the distance and left out picks at the same location. The second one always
+  failed.
 - `ExactTSPBatchingAndRoutingDistance` and `ExactTSPBatchingAndRoutingMaxCompletionTime`. They always
   failed.
 
