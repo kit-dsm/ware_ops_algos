@@ -13,7 +13,7 @@ os.environ["PATH"] = pandoc_dir + os.pathsep + os.environ.get("PATH", "")
 
 project = "ware_ops_algos"
 author = "Janik Bischoff"
-release = "0.3.0"
+release = "0.4.0"
 
 extensions = [
     "sphinx.ext.autodoc",
