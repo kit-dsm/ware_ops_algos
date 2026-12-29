@@ -23,6 +23,17 @@ from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import (
 
 
 
+def check_solved(mdl: gp.Model, time_limit: float | None) -> bool:
+    """Raise an error if Gurobi found no solution. Return True if it stopped at the time limit."""
+    if mdl.status == GRB.OPTIMAL or (time_limit and mdl.SolCount > 0):
+        return mdl.status == GRB.TIME_LIMIT
+    if mdl.status == GRB.TIME_LIMIT:
+        raise RuntimeError(f"no solution found within the time limit of {time_limit} seconds")
+    if mdl.status == GRB.INFEASIBLE:
+        raise RuntimeError("no solution exists, the model is infeasible")
+    raise RuntimeError(f"no solution found, Gurobi stopped with status {mdl.status}")
+
+
 class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolution], ABC):
     def __init__(self,
                  start_node: tuple[int, int],
@@ -1049,32 +1060,16 @@ class ExactTSPRouting(ExactRouting):
 
         self._set_constraints()
         self.mdl.optimize()
-        if self.mdl.status == GRB.OPTIMAL or (self.time_limit and self.mdl.SolCount > 0):
-            print(f"Model solved with status {self.mdl.status}")
-            # self.mdl.write('model.lp')
-            # for v in self.mdl.getVars():
-                # if v.x > 0.5:
-                #     print(f"{v.varName}: {v.x}")
-
-            self.distance = self.mdl.objVal
-
-            self.construct_route_and_item_sequence()
-        elif self.mdl.status == GRB.INFEASIBLE:
-            print(f"Model could not be solved. Status: {self.mdl.status}")
-            self.mdl.computeIIS()
-            # self.mdl.write("model.ilp")
-            # self.mdl.write("model.lp")
-            for c in self.mdl.getConstrs():
-                if c.IISConstr:
-                    print(f"Infeasible Constraint: {c.ConstrName}")
-        else:
-            print(f"Model could not be solved. Status: {self.mdl.status}")
+        time_limit_reached = check_solved(self.mdl, self.time_limit)
+        self.distance = self.mdl.objVal
+        self.construct_route_and_item_sequence()
         route = Route(route=self.route,
                       annotated_route=self.annotated_route,
                       item_sequence=self.item_sequence,
                       distance=self.distance,
                       )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, route=route,
+                               time_limit_reached=time_limit_reached)
 
     def _add_constraint_each_node_is_visited_exactly_once(self):
         for i in range(self.length):
