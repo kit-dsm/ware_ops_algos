@@ -11,6 +11,7 @@ from ware_ops_algos.domain_models import (
     OrderPosition,
     OrdersDomain,
     OrderType,
+    Stock,
     StorageLocations,
     StorageType,
 )
@@ -39,9 +40,8 @@ def test_every_algorithm_card_has_a_description():
 def test_greedy_assignment_resolves_a_physical_pick_node():
     storage = StorageLocations(
         StorageType.DEDICATED,
-        locations=[Location(x=2, y=4, article_id=7, amount=2)],
+        stock=[Stock(Location((2, 4)), article_id=7, amount=2)],
     )
-    storage.build_article_location_mapping()
     orders = OrdersDomain(
         OrderType.STANDARD,
         orders=[

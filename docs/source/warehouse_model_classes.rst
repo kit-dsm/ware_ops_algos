@@ -24,6 +24,9 @@ Storage
 .. autoclass:: ware_ops_algos.domain_models.storage.models.Location
    :no-members:
 
+.. autoclass:: ware_ops_algos.domain_models.storage.models.Stock
+   :no-members:
+
 Orders
 ------
 

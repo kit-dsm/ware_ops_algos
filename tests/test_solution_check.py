@@ -22,7 +22,7 @@ from ware_ops_algos.algorithms.scheduling.scheduling import build_jobs
 from ware_ops_algos.domain_models import (
     Article, Articles, ArticleType, BaseWarehouseDomain, DimensionType, LayoutData, LayoutNetwork,
     LayoutType, Location, Order, OrderPosition, OrdersDomain, OrderType, PickCart, Resource,
-    Resources, ResourceType, StorageLocations, StorageType,
+    Resources, ResourceType, Stock, StorageLocations, StorageType,
 )
 
 ASSIGNMENTS = [GreedyItemAssignment, NearestNeighborItemAssignment, SinglePositionItemAssignment,
@@ -35,9 +35,8 @@ SCHEDULERS = [SPTScheduling, LPTScheduling, EDDScheduling, ERDScheduling, FIFOSc
               MSScheduling, MDDScheduling, EDDThenSPTScheduling]
 
 
-def _domain(warehouse, articles, locations, orders, resources):
-    storage = StorageLocations(StorageType.SCATTERED, locations=locations)
-    storage.build_article_location_mapping()
+def _domain(warehouse, articles, stock, orders, resources):
+    storage = StorageLocations(StorageType.SCATTERED, stock)
     network = LayoutNetwork(None, warehouse.arguments["distance_matrix"],
                             start_node=warehouse.arguments["start_node"],
                             end_node=warehouse.arguments["end_node"])
@@ -54,7 +53,7 @@ def _random_domain(seed):
                           dist_pick_locations=rng.choice([1, 2]))
     articles = [Article(i, weight=rng.choice([0.1, 1, 2.5]), volume=rng.randint(1, 3)) for i in range(6)]
     places = rng.sample(warehouse.locations, 12)
-    locations = [Location(x, y, i % 6, rng.randint(2, 4)) for i, (x, y) in enumerate(places)]
+    stock = [Stock(Location(node), i % 6, rng.randint(2, 4)) for i, node in enumerate(places)]
     orders = [Order(i, due_date=rng.randint(50, 300), order_date=rng.randint(0, 50), order_positions=[
         OrderPosition(i, article, rng.randint(1, 4)) for article in rng.sample(range(6), rng.randint(1, 3))])
         for i in range(6)]
@@ -68,7 +67,7 @@ def _random_domain(seed):
         for line in order.order_positions:
             needed[line.article_id] += line.amount
     for article in range(6):
-        first, second = locations[article], locations[article + 6]
+        first, second = stock[article], stock[article + 6]
         first.amount = rng.randint(0, needed[article])
         second.amount = needed[article] - first.amount + rng.randint(0, 1)
     # An order has up to 12 pieces from 6 locations, so every single order fits on the cart.
@@ -79,7 +78,7 @@ def _random_domain(seed):
                     n_boxes=rng.randint(1, 3), box_can_mix_orders=rng.random() < 0.5)
     pickers = [Resource(i, speed=1 + i / 2, time_per_pick=3 + i, tour_setup_time=5, pick_cart=cart)
                for i in range(rng.randint(1, 3))]
-    return warehouse, _domain(warehouse, articles, locations, orders, pickers)
+    return warehouse, _domain(warehouse, articles, stock, orders, pickers)
 
 
 def _routes(warehouse, domain, assignment, batching, router, full_route):
@@ -127,7 +126,7 @@ def _small():
     cart = PickCart(1, [9], [DimensionType.WEIGHT], n_boxes=1, box_can_mix_orders=True)
     domain = _domain(
         warehouse, [Article(1, weight=2), Article(2, weight=1)],
-        [Location(1, 2, 1, 9), Location(3, 1, 2, 9)],
+        [Stock(Location((1, 2)), 1, 9), Stock(Location((3, 1)), 2, 9)],
         [Order(1, due_date=1, order_date=0, order_positions=[OrderPosition(1, 1, 4), OrderPosition(1, 2, 1)]),
          Order(2, due_date=1, order_date=0, order_positions=[OrderPosition(2, 2, 1)])],
         [Resource(0, speed=1, time_per_pick=5, tour_setup_time=10, pick_cart=cart)])
@@ -150,8 +149,8 @@ def test_a_late_order_is_not_an_error():
 @pytest.mark.parametrize(("change", "message"), [
     (lambda p: p[:1], "order 1: article 2 misses 1"),
     (lambda p: [*p, p[1]], "order 1: article 2 has 1 too many"),
-    (lambda p: [replace(p[0], in_store=1), p[1]], "order 1: article 1 misses 3"),
-    (lambda p: [replace(p[0], pick_node=(3, 1)), p[1]], r"article 1 is not at \(3, 1\)"),
+    (lambda p: [replace(p[0], amount=1), p[1]], "order 1: article 1 misses 3"),
+    (lambda p: [replace(p[0], location=Location((3, 1))), p[1]], r"article 1 is not at \(3, 1\)"),
 ])
 def test_wrong_goods_are_found(change, message):
     domain, routes, _ = _small()
@@ -164,18 +163,18 @@ def test_orders_together_do_not_take_more_than_the_stock():
     warehouse = Warehouse(3, 5)
     cart = PickCart(1, [3], [DimensionType.ITEMS], n_boxes=1, box_can_mix_orders=True)
     domain = _domain(
-        warehouse, [Article(1, weight=1)], [Location(1, 2, 1, 6)],
+        warehouse, [Article(1, weight=1)], [Stock(Location((1, 2)), 1, 6)],
         [Order(i, due_date=1, order_date=0, order_positions=[OrderPosition(i, 1, 3)]) for i in (1, 2)],
         [Resource(0, speed=1, time_per_pick=5, tour_setup_time=10, pick_cart=cart)])
     routes = _routes(warehouse, domain, GreedyItemAssignment, OrderNrFifoBatching, SShapeRouting, True)
     assert len(routes) == 2
     check_solution(domain, routes)
-    domain.storage.locations[0].amount = 3
+    domain.storage.stock[0].amount = 3
     message = r"^6 of article 1 are taken from \(1, 2\), but the stock is 3$"
     with pytest.raises(ValueError, match=message):
         check_solution(domain, routes)
-    # Two records of the same location count together.
-    domain.storage.locations.append(Location(1, 2, 1, 3))
+    # Two entries for the same location count together.
+    domain.storage.add(Stock(Location((1, 2)), 1, 3))
     check_solution(domain, routes)
 
 

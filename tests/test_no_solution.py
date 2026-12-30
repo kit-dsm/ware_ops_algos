@@ -10,14 +10,14 @@ from ware_ops_algos.algorithms import (
     ExactCombinedBatchingRouting, ExactTSPRoutingDistance, PickPosition, WarehouseOrder,
 )
 from ware_ops_algos.algorithms.routing.routing import check_solved
-from ware_ops_algos.domain_models import Resource
+from ware_ops_algos.domain_models import Location, Resource
 
 NODES = [(1, 1), (2, 3), (3, 2), (1, 4), (3, 4), (2, 1)]
 
 
 def _solve(router, nodes=NODES, capacity=4, **arguments):
     """Every order has two pieces at two locations."""
-    picks = [PickPosition(i // 2, i, 1, node, 1) for i, node in enumerate(nodes)]
+    picks = [PickPosition(i // 2, i, Location(node), 1) for i, node in enumerate(nodes)]
     if router is ExactCombinedBatchingRouting:
         orders = [WarehouseOrder(i, pick_positions=tuple(picks[2 * i:2 * i + 2]))
                   for i in range(len(picks) // 2)]

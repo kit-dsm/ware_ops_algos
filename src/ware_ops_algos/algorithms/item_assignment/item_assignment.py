@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from ware_ops_algos.algorithms import Algorithm, ItemAssignmentSolution, PickPosition, WarehouseOrder, Routing
-from ware_ops_algos.domain_models import Order, StorageLocations, Location
+from ware_ops_algos.domain_models import Order, StorageLocations, Stock
 # from ware_ops_algos.utils.visualization import plot_route, plot_route_with_directions
 
 
@@ -34,7 +34,7 @@ class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
 
         stock = self.storage_locations.copy(needed)
         for article_id, amount in needed.items():
-            found = sum(loc.amount for loc in stock.article_location_mapping.get(article_id, []))
+            found = sum(loc.amount for loc in stock.stock_of(article_id))
             if found < amount:
                 raise ValueError(f"The orders need {amount} of article {article_id}, "
                                  f"but only {found} are in stock.")
@@ -42,7 +42,7 @@ class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
         warehouse_orders = []
         for order in orders:
             picks = self._select_for_order(order, {
-                pos.article_id: [loc for loc in stock.article_location_mapping.get(pos.article_id, [])
+                pos.article_id: [loc for loc in stock.stock_of(pos.article_id)
                                  if loc.amount > 0]
                 for pos in order.order_positions})
             stock.take(picks)
@@ -57,7 +57,7 @@ class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
         return ItemAssignmentSolution(resolved_orders=warehouse_orders)
 
     @abstractmethod
-    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Stock]]) -> list[PickPosition]:
         """Choose the picks of one order.
 
         Args:
@@ -81,7 +81,7 @@ class GreedyItemAssignment(ItemAssignment):
 
     algo_name = "GIA"
 
-    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Stock]]) -> list[PickPosition]:
         resolved = []
         for pos in order.order_positions:
             remaining = pos.amount
@@ -93,9 +93,8 @@ class GreedyItemAssignment(ItemAssignment):
                 resolved.append(PickPosition(
                     order_number=pos.order_number,
                     article_id=pos.article_id,
-                    amount=pos.amount,
-                    pick_node=(loc.x, loc.y),
-                    in_store=pick_qty,
+                    location=loc.location,
+                    amount=pick_qty,
                     article_name=pos.article_name,
                 ))
                 remaining -= pick_qty
@@ -127,7 +126,7 @@ class NearestNeighborItemAssignment(ItemAssignment):
         self.distance_matrix = distance_matrix
         self.start_node = start_node
 
-    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Stock]]) -> list[PickPosition]:
         """Select pick locations for a single order using nearest neighbor."""
         resolved = []
         current_loc = self.start_node
@@ -139,7 +138,7 @@ class NearestNeighborItemAssignment(ItemAssignment):
             # Select location with min distance to current_loc
             nearest = min(
                 candidates,
-                key=lambda loc: self.distance_matrix.at[current_loc, (loc.x, loc.y)]
+                key=lambda loc: self.distance_matrix.at[current_loc, loc.location.node]
             )
             pos = positions[nearest.article_id]
             pick_qty = min(remaining[nearest.article_id], nearest.amount)
@@ -147,14 +146,13 @@ class NearestNeighborItemAssignment(ItemAssignment):
             resolved.append(PickPosition(
                 order_number=pos.order_number,
                 article_id=pos.article_id,
-                amount=pos.amount,
-                pick_node=(nearest.x, nearest.y),
-                in_store=pick_qty,
+                location=nearest.location,
+                amount=pick_qty,
                 article_name=pos.article_name,
             ))
 
             remaining[nearest.article_id] -= pick_qty
-            current_loc = (nearest.x, nearest.y)
+            current_loc = nearest.location.node
             candidates = [loc for loc in candidates if loc is not nearest]
 
         return resolved
@@ -173,16 +171,16 @@ class PriorityItemAssignment(ItemAssignment):
         super().__init__(storage_locations, **kwargs)
         self.storage_locations = storage_locations
         self.distance_matrix = distance_matrix
-        self.q_max = max((loc.amount for loc in storage_locations.locations), default=1)
+        self.q_max = max((loc.amount for loc in storage_locations.stock), default=1)
 
     def _select_for_sku(
         self,
-        sku_locations: list[Location],
+        sku_locations: list[Stock],
         demand: int,
         priority_fn,
-        preselected: list[Location] = None,
+        preselected: list[Stock] = None,
         initial_qty: int = 0
-    ) -> list[Location]:
+    ) -> list[Stock]:
         preselected = preselected or []
 
         if initial_qty >= demand:
@@ -214,7 +212,7 @@ class PriorityItemAssignment(ItemAssignment):
 
         return final
 
-    def _assign_quantities(self, selected: list[Location], demand: int) -> list[tuple[Location, int]]:
+    def _assign_quantities(self, selected: list[Stock], demand: int) -> list[tuple[Stock, int]]:
         result = []
         remaining = demand
         for loc in selected:
@@ -239,9 +237,8 @@ class PriorityItemAssignment(ItemAssignment):
                 pick_positions.append(PickPosition(
                     order_number=order_pos.order_number,
                     article_id=sku,
-                    amount=order_pos.amount,
-                    pick_node=(loc.x, loc.y),
-                    in_store=pick_qty,
+                    location=loc.location,
+                    amount=pick_qty,
                     article_name=order_pos.article_name,
                 ))
 
@@ -262,7 +259,7 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
         self.routing_class_kwargs = routing_class_kwargs
         self.start_node = routing_class_kwargs["start_node"]
 
-    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Stock]]) -> list[PickPosition]:
         demand_per_sku = {pos.article_id: pos.amount for pos in order.order_positions}
         if not demand_per_sku:
             return []
@@ -287,8 +284,8 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
 
         return self._to_pick_positions(best_selection or {}, order)
 
-    def _select_with_anchor(self, anchor: Location, demand_per_sku: dict,
-                            locations: dict[int, list[Location]]) -> dict:
+    def _select_with_anchor(self, anchor: Stock, demand_per_sku: dict,
+                            locations: dict[int, list[Stock]]) -> dict:
         selection = {}
 
         for sku, demand in demand_per_sku.items():
@@ -304,8 +301,8 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
 
         return selection
 
-    def _priority_single(self, loc: Location, anchor: Location) -> float:
-        dist = self.distance_matrix.at[(loc.x, loc.y), (anchor.x, anchor.y)]
+    def _priority_single(self, loc: Stock, anchor: Stock) -> float:
+        dist = self.distance_matrix.at[loc.location.node, anchor.location.node]
         tiebreaker = (self.q_max - loc.amount) / self.q_max
         return dist + tiebreaker
 
@@ -334,7 +331,7 @@ class MinMaxItemAssignment(PriorityItemAssignment):
         super().__init__(storage_locations, distance_matrix, **kwargs)
         self.start_node = start_node
 
-    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Stock]]) -> list[PickPosition]:
         demand_per_sku = {pos.article_id: pos.amount for pos in order.order_positions}
         if not demand_per_sku:
             return []
@@ -359,12 +356,12 @@ class MinMaxItemAssignment(PriorityItemAssignment):
 
             # Update Ñ
             for loc in selected:
-                selected_positions.add((loc.x, loc.y))
+                selected_positions.add(loc.location.node)
 
         return self._to_pick_positions(selection, order)
 
-    def _priority_minmax(self, loc: Location, selected_positions: set) -> float:
-        loc_pos = (loc.x, loc.y)
+    def _priority_minmax(self, loc: Stock, selected_positions: set) -> float:
+        loc_pos = loc.location.node
         max_dist = max(self.distance_matrix.at[loc_pos, pos] for pos in selected_positions)
         tiebreaker = (self.q_max - loc.amount) / self.q_max
         return max_dist + tiebreaker
@@ -388,7 +385,7 @@ class MinMinItemAssignment(PriorityItemAssignment):
         super().__init__(storage_locations, distance_matrix, **kwargs)
         self.start_node = start_node
 
-    def _select_for_order(self, order: Order, locations: dict[int, list[Location]]) -> list[PickPosition]:
+    def _select_for_order(self, order: Order, locations: dict[int, list[Stock]]) -> list[PickPosition]:
         demand_per_sku = {pos.article_id: pos.amount for pos in order.order_positions}
         if not demand_per_sku:
             return []
@@ -411,13 +408,13 @@ class MinMinItemAssignment(PriorityItemAssignment):
             selection[sku] = self._assign_quantities(selected, demand)
 
             for loc in selected:
-                selected_positions.add((loc.x, loc.y))
+                selected_positions.add(loc.location.node)
 
         return self._to_pick_positions(selection, order)
 
-    def _priority_minmin(self, loc: Location, selected_positions: set) -> float:
+    def _priority_minmin(self, loc: Stock, selected_positions: set) -> float:
         """P(i) = min{dist(i, j) for j in Ñ} + tiebreaker"""
-        loc_pos = (loc.x, loc.y)
+        loc_pos = loc.location.node
         min_dist = min(self.distance_matrix.at[loc_pos, pos] for pos in selected_positions)
         tiebreaker = (self.q_max - loc.amount) / self.q_max
         return min_dist + tiebreaker

@@ -14,7 +14,7 @@ from ware_ops_algos.algorithms import (
     WarehouseOrder,
 )
 from ware_ops_algos.algorithms.routing.routing import UShapeRouting
-from ware_ops_algos.domain_models import Article, Articles, ArticleType, DimensionType, PickCart
+from ware_ops_algos.domain_models import Article, Articles, ArticleType, DimensionType, Location, PickCart
 
 WAREHOUSE = example()
 AISLES, LOCATIONS = WAREHOUSE.aisles["n_aisles"], WAREHOUSE.aisles["n_pick_locations"]
@@ -68,7 +68,7 @@ def batching():
     """Four orders, two fit on the cart. Every order has its own color. For the batching page."""
     colors = {1: PICK, 2: "#ffd58a", 3: "#c9c3ff", 4: "#ffb3ab"}
     locations = {1: [(1, 2), (1, 4)], 2: [(3, 3), (4, 1)], 3: [(1, 1), (2, 3)], 4: [(3, 1), (4, 4)]}
-    orders = [WarehouseOrder(i, pick_positions=tuple(PickPosition(i, 1, 1, node, 1) for node in nodes))
+    orders = [WarehouseOrder(i, pick_positions=tuple(PickPosition(i, 1, Location(node), 1) for node in nodes))
               for i, nodes in locations.items()]
     cart = PickCart(1, [2], [DimensionType.ORDERS], n_boxes=1, box_can_mix_orders=True)
     articles = Articles(ArticleType.STANDARD, [Article(1)])

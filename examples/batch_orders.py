@@ -5,13 +5,13 @@ from model_domain import build_domain
 
 def batch_load(batch, articles):
     article_by_id = {article.article_id: article for article in articles.articles}
-    items = sum(position.in_store for position in batch.pick_positions)
+    items = sum(position.amount for position in batch.pick_positions)
     weight = sum(
-        position.in_store * article_by_id[position.article_id].weight
+        position.amount * article_by_id[position.article_id].weight
         for position in batch.pick_positions
     )
     volume = sum(
-        position.in_store * article_by_id[position.article_id].volume
+        position.amount * article_by_id[position.article_id].volume
         for position in batch.pick_positions
     )
     return items, weight, volume

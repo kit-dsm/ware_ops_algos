@@ -108,8 +108,9 @@ Storage
 .. image:: _generated/warehouse_storage.svg
    :alt: Warehouse with shirts at two storage locations and mugs at one.
 
-``StorageLocations`` contains the stock of each article at each node. An article can be stored at one
-location (dedicated storage) or at several locations (scattered storage).
+A ``Location`` is a place, and a ``Stock`` is the number of items of one article at a location.
+``StorageLocations`` contains all locations and the stock. An article can be stored at one location (dedicated
+storage) or at several locations (scattered storage).
 
 .. literalinclude:: ../../examples/pick_two_orders.py
    :start-after: # [storage]
@@ -135,9 +136,8 @@ An ``Order`` contains the requested articles and quantities, but no storage loca
    :dedent: 4
 
 Item assignment selects the storage locations and returns a ``WarehouseOrder`` for each order. It contains
-one ``PickPosition`` for each combination of article and storage location, where ``in_store`` is the number
-of items picked at this location and ``amount`` is the total number requested by the order. Since no
-location holds five shirts, order 7 is supplied from two locations.
+one ``PickPosition`` for each combination of article and storage location, where ``amount`` is the number of
+items picked at this location. Since no location holds five shirts, order 7 is supplied from two locations.
 
 .. literalinclude:: ../../examples/pick_two_orders.py
    :start-after: # [assignment]
@@ -146,10 +146,10 @@ location holds five shirts, order 7 is supplied from two locations.
 
 .. code-block:: text
 
-   order 7: 3 of 5 shirt at (2, 2)
-   order 7: 2 of 5 shirt at (3, 4)
-   order 7: 1 of 1 mug at (3, 1)
-   order 8: 2 of 2 mug at (3, 1)
+   order 7: 3 shirt at (2, 2)
+   order 7: 2 shirt at (3, 4)
+   order 7: 1 mug at (3, 1)
+   order 8: 2 mug at (3, 1)
 
 The orders are processed in the given sequence, and the stock is reduced after each order. The sequence can
 therefore influence the selected locations and the resulting tours. An error is raised if the stock does not

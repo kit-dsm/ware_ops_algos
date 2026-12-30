@@ -9,14 +9,14 @@ from ware_ops_algos.algorithms import (
     RatliffRosenthalScatteredRouting, ReturnRouting, SShapeRouting, UShapeRouting, WarehouseOrder,
 )
 from ware_ops_algos.domain_models import (
-    Location, OrderPosition, Resource, StorageLocations, StorageType,
+    Location, OrderPosition, Resource, Stock, StorageLocations, StorageType,
 )
 
 TOURS = [[(1, 1), (2, 3), (3, 2)], [(1, 4), (3, 4)], [(2, 1), (3, 3), (2, 4)]]
 
 
 def _solve_three_tours(router, warehouse, **arguments):
-    tours = [[PickPosition(1, i, 1, node, 1) for i, node in enumerate(nodes)] for nodes in TOURS]
+    tours = [[PickPosition(1, i, Location(node), 1) for i, node in enumerate(nodes)] for nodes in TOURS]
 
     def solve(solver, picks):
         route = solver.solve(picks).route
@@ -43,9 +43,8 @@ def test_ratliff_rosenthal_solves_several_tours():
 
 def test_scattered_routing_solves_several_tours_and_prints_nothing(capsys):
     warehouse = Warehouse(3, 4)
-    storage = StorageLocations(StorageType.SCATTERED, locations=[
-        Location(1, 2, 0, 1), Location(3, 4, 0, 1), Location(2, 1, 1, 1)])
-    storage.build_article_location_mapping()
+    storage = StorageLocations(StorageType.SCATTERED, [
+        Stock(Location((1, 2)), 0, 1), Stock(Location((3, 4)), 0, 1), Stock(Location((2, 1)), 1, 1)])
     arguments = {**warehouse.arguments, **warehouse.aisles, "gen_tour": True}
     reused = RatliffRosenthalScatteredRouting(storage, **arguments)
     for article in (0, 1):
@@ -63,7 +62,7 @@ def test_combined_method_builds_a_new_model():
     reused = ExactCombinedBatchingRouting(**arguments)
     distances, sizes = [], []
     for nodes in TOURS[:2] * 2:
-        orders = [WarehouseOrder(i, pick_positions=(PickPosition(i, i, 1, node, 1),))
+        orders = [WarehouseOrder(i, pick_positions=(PickPosition(i, i, Location(node), 1),))
                   for i, node in enumerate(nodes)]
         distances.append(sum(route.distance for route in reused.solve(orders).routes))
         sizes.append(reused.mdl.NumVars)

@@ -1,13 +1,13 @@
 from ware_ops_algos.algorithms import BatchObject, EDDScheduling, PickPosition, Route, WarehouseOrder
 from ware_ops_algos.algorithms.scheduling.scheduling import build_jobs
-from ware_ops_algos.domain_models import Resource, Resources, ResourceType
+from ware_ops_algos.domain_models import Location, Resource, Resources, ResourceType
 
 FAST = Resource(id=0, speed=1.0, time_per_pick=1.0, tour_setup_time=0.0)
 SLOW = Resource(id=1, speed=0.5, time_per_pick=10.0, tour_setup_time=0.0)
 
 
 def _route(order_id, item_sequence):
-    pick = PickPosition(order_number=order_id, article_id=1, amount=1, pick_node=(1, 1), in_store=1)
+    pick = PickPosition(order_number=order_id, article_id=1, location=Location((1, 1)), amount=1)
     order = WarehouseOrder(order_id, due_date=100, order_date=0, pick_positions=(pick,))
     return Route(distance=10, item_sequence=item_sequence, batch=BatchObject(order_id, [order]))
 

@@ -17,6 +17,7 @@ from ware_ops_algos.domain_models import (
     Resource,
     Resources,
     ResourceType,
+    Stock,
     StorageLocations,
     StorageType,
     WarehouseInfo,
@@ -95,14 +96,13 @@ def build_domain() -> BaseWarehouseDomain:
 
     storage = StorageLocations(
         tpe=StorageType.DEDICATED,
-        locations=[
-            Location(x=1, y=1, article_id=1, amount=100),
-            Location(x=1, y=3, article_id=2, amount=100),
-            Location(x=2, y=2, article_id=3, amount=100),
-            Location(x=2, y=4, article_id=4, amount=100),
+        stock=[
+            Stock(Location((1, 1)), article_id=1, amount=100),
+            Stock(Location((1, 3)), article_id=2, amount=100),
+            Stock(Location((2, 2)), article_id=3, amount=100),
+            Stock(Location((2, 4)), article_id=4, amount=100),
         ],
     )
-    storage.build_article_location_mapping()
 
     demands = [
         (1, 1, 2),

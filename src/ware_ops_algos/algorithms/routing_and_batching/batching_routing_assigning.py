@@ -228,7 +228,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
         # Total size per order: s_o
         df = pd.DataFrame(
             [
-                {"order_number": item.order_number, "amount": item.in_store}
+                {"order_number": item.order_number, "amount": item.amount}
                 for item in self.pick_list
             ]
         )
