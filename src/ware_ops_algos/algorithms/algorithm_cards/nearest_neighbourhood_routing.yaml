@@ -1,7 +1,8 @@
 algo_name: NearestNeighbourhood
 problem_type: routing
 description: >
-  Implementation of nearest neighbourhood heuristic
+  Always proceeds to the nearest remaining pick. Since only the distances are used, it can be
+  applied to any layout.
 
 requirements:
   layout:

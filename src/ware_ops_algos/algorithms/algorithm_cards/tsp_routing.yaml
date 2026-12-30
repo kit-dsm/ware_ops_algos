@@ -1,8 +1,8 @@
 algo_name: ExactSolving
 problem_type: routing
 description: >
-  Exact TSP-based routing algorithm using Gurobi for order picking,
-  minimizing total travel distance.
+  Models the sequence of the picks as a traveling salesman problem and minimizes the distance with
+  Gurobi. If the time limit is reached, the best tour found so far is returned.
 
 requirements:
   layout:

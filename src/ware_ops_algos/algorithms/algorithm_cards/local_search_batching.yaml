@@ -1,7 +1,8 @@
 algo_name: LSBatching
 problem_type: batching
 description: >
-  Local search batching metaheuristic
+  Local search that improves the solution of another batching algorithm within the given
+  neighborhoods until no shorter total distance is found or the time limit is reached
 requirements:
   resources:
     type: [any]

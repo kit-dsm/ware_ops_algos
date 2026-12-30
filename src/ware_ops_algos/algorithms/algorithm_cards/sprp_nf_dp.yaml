@@ -1,9 +1,9 @@
 algo_name: RatliffRosenthalNF
 problem_type: routing
 description: >
-  Dynamic programming approach for the single-picker routing problem with scattered storage
-  in single-block parallel-aisle warehouses. Formulated as a network flow problem over the resulting
-  state space of the dynamic problem.
+  Selects the storage locations and determines a shortest tour in one step for scattered storage
+  in a warehouse with one block. The state space of the dynamic program is formulated as a network
+  flow problem and solved with Gurobi.
 
 requirements:
   layout:

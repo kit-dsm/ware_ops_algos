@@ -1,7 +1,8 @@
 algo_name: OrderNrFiFo
 problem_type: batching
 description: >
-  First-In-First-Out batching based on Order number
+  Sorts the orders by order number and fills the batches in this sequence. A new batch is started
+  as soon as the next order does not fit on the cart.
 
 requirements:
   layout:

@@ -1,6 +1,8 @@
 algo_name: LPTScheduler
 problem_type: scheduling
 description: >
+  Sorts the tours by processing time, longest first, and assigns each tour to the picker who is
+  available first.
 
 requirements:
   layout:

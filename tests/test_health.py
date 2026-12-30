@@ -1,9 +1,10 @@
 import importlib
 import pkgutil
+from importlib.resources import files
 
 import ware_ops_algos.algorithms as algorithms
 from ware_ops_algos.algorithms import GreedyItemAssignment
-from ware_ops_algos.algorithms.algorithm_cards import load_packaged_algo_cards
+from ware_ops_algos.algorithms.algorithm_cards import load_algo_cards, load_packaged_algo_cards
 from ware_ops_algos.domain_models import (
     Location,
     Order,
@@ -27,6 +28,12 @@ def test_packaged_algorithm_cards_are_loadable_and_unique():
         "scheduling",
     }
     assert all(card.implementation.get("class_name") for card in cards)
+
+
+def test_every_algorithm_card_has_a_description():
+    cards = load_algo_cards(files("ware_ops_algos").joinpath("algorithms", "algorithm_cards"))
+    names = {card.algo_name for card in cards if not any(map(str.isalpha, card.description or ""))}
+    assert not names
 
 
 def test_greedy_assignment_resolves_a_physical_pick_node():

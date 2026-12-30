@@ -1,7 +1,8 @@
 algo_name: MinMinIA
 problem_type: item_assignment
 description: >
-  ...
+  Considers the articles of an order by their number of storage locations, fewest first. For each
+  article, it prefers the locations closest to the start point or to any location selected so far.
 
 requirements:
   layout:

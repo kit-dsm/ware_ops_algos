@@ -1,7 +1,8 @@
 algo_name: Return
 problem_type: routing
 description: >
-  Implementation of Return heuristic
+  Visits the aisles containing picks from left to right. Each aisle is entered from the front
+  cross aisle, followed up to the last pick and left at the front again.
 
 requirements:
   layout:

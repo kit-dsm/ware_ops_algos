@@ -1,7 +1,8 @@
 algo_name: SeedBatching
 problem_type: batching
 description: >
-  Seed batching
+  Seed heuristic that selects one order as the seed of each batch and adds the remaining orders
+  that still fit on the cart, beginning with the order most similar to the seed
 requirements:
   resources:
     type: [any]

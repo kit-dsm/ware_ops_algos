@@ -1,9 +1,8 @@
 algo_name: CombinedBatchingRoutingAssigning
 problem_type: batching_routing
 description: >
-  Exact MIP for the joint order batching and picker routing
-  problem. Assigns orders to batches and solves routing per
-  batch simultaneously using Gurobi.
+  Exact mixed-integer program that assigns the orders to batches and determines the tour of each
+  batch in one step. The total distance is minimized with Gurobi.
 
 requirements:
   layout:

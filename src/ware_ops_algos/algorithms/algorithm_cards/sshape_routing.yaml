@@ -1,9 +1,8 @@
 algo_name: SShape
 problem_type: routing
 description: >
-  S-shape routing heuristic. Traverses aisles in an
-  alternating pattern, switching direction at each aisle
-  containing picks.
+  Traverses the aisles containing picks completely from left to right, alternately from front to
+  rear and from rear to front. The last aisle is left on the shortest path to the end point.
 
 requirements:
   layout:

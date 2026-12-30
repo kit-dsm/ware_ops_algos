@@ -1,7 +1,8 @@
 algo_name: Random
 problem_type: batching
 description: >
-  Random First-In-First-Out batching 
+  Arranges the orders in a random sequence with a fixed seed and fills the batches in this
+  sequence. A new batch is started as soon as the next order does not fit on the cart.
 
 requirements:
   layout:

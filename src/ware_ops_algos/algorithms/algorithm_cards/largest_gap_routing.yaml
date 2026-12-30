@@ -1,7 +1,9 @@
 algo_name: LargestGap
 problem_type: routing
 description: >
-  Implementation of largest gap heuristic
+  Skips the largest gap without picks in each aisle and collects the picks on both sides of it
+  from the front and the rear cross aisle. The first and the last aisle containing picks are
+  traversed completely unless the rear half contains no picks.
 
 requirements:
   layout:
