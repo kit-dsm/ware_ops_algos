@@ -21,10 +21,10 @@ TOLERANCE = 1e-6
 
 def check_solution(domain: BaseWarehouseDomain, routes: list[Route],
                    jobs: list[ScheduledJob] | None = None) -> None:
-    """Raise ``ValueError`` with everything that makes the solution impossible.
+    """Check that a solution is feasible and raise a ``ValueError`` that lists all violations otherwise.
 
-    Every route needs its batch. The schedule is checked only if ``jobs`` is given.
-    A late order is a result and not an error.
+    Every route requires its batch. The schedule is checked only if ``jobs`` is given. Late orders are not
+    a violation.
     """
     if any(route.batch is None for route in routes):
         raise ValueError("a tour has no batch")

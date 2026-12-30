@@ -10,6 +10,7 @@ taxonomy for warehouse optimization.
 
    getting_started
    warehouse_model
+   warehouse_model_classes
    routing
    examples
    extending

@@ -43,7 +43,6 @@ add_module_names = False
 
 autodoc_default_options = {
     "members": True,
-    "show-inheritance": True,
 }
 
 

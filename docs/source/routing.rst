@@ -1,13 +1,15 @@
 Routing
 =======
 
-A router gets the locations of the picks and returns the tour of the picker.
+A router determines the tour of the picker for a given pick list. The result contains the distance of the
+tour. With ``gen_tour`` and ``gen_item_sequence``, it also contains the path and the sequence of the
+picks.
 
 .. include:: _generated/routing_table.rst
 
-All drawings show the same warehouse and the same picks, except U-shape. The start point is at the
-bottom left. The number is the distance. All steps have length 1, also the step from the start
-point to the first aisle.
+Except for U-shape, all drawings show the same warehouse and the same pick list. The tour starts and ends
+at the bottom left, and the number at the bottom right is its distance. All steps have length 1, including
+the step from the start point to the first aisle.
 
 Heuristics
 ----------
@@ -70,6 +72,15 @@ Nearest neighbor
    .. autoclass:: ware_ops_algos.algorithms.routing.routing.NearestNeighbourhoodRouting
       :no-members:
 
+Aisles with two lanes
+---------------------
+
+U-shape applies to aisles in which the picker reaches only one side at a time. The graph contains a
+separate lane for each side of an aisle. A lane consists of the nodes with the same x coordinate, from
+``min_aisle_position`` at the front to ``max_aisle_position`` at the rear, and each storage location is a
+node of the lane on its side. The lanes are connected only at the front and at the rear. The picker can
+therefore change to the other side only there and not within the aisle.
+
 U-shape
 ~~~~~~~
 
@@ -84,7 +95,8 @@ U-shape
 Exact methods
 -------------
 
-They find a tour with the best value of their objective, if the time limit is long enough.
+The exact methods determine a tour with minimal distance. Ratliff/Rosenthal is based on dynamic programming
+and does not require Gurobi, in contrast to the other methods.
 
 Ratliff/Rosenthal
 ~~~~~~~~~~~~~~~~~
@@ -103,8 +115,8 @@ Scattered Ratliff/Rosenthal
 .. autoclass:: ware_ops_algos.algorithms.routing.routing.RatliffRosenthalScatteredRouting
    :no-members:
 
-Sequence of the picks with Gurobi
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Traveling salesman problem
+~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. autoclass:: ware_ops_algos.algorithms.routing.routing.ExactTSPRouting
    :no-members:
@@ -114,3 +126,10 @@ Sequence of the picks with Gurobi
 
 .. autoclass:: ware_ops_algos.algorithms.routing.routing.ExactTSPRoutingDistanceWithWeightPrecedence
    :no-members:
+
+References
+----------
+
+.. automodule:: ware_ops_algos.algorithms.routing.routing
+   :no-members:
+   :no-index:

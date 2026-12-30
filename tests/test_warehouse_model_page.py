@@ -3,11 +3,17 @@
 import re
 from pathlib import Path
 
+import explicit_layout
 import pick_two_orders
 import pytest
 import warehouse_drawings
 from drawings import PICK, steps
 from example_warehouse import example
+
+from ware_ops_algos.algorithms import (
+    LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting, PickPosition, ReturnRouting,
+    SShapeRouting,
+)
 
 PAGE = Path(__file__).parents[1] / "docs/source/warehouse_model.rst"
 
@@ -49,7 +55,28 @@ def test_the_drawn_tour_is_as_long_as_the_distance_and_passes_every_pick(two_ord
 def test_goods_have_the_same_color_in_all_drawings(two_orders):
     # shirts and mugs: the cells in the warehouse, then one square for each piece
     pieces = {"layout": (0, 0), "storage": (2 + 5, 1 + 9), "orders": (2 + 5 + 5, 1 + 3 + 3),
-              "tour": (2 + 5, 1 + 3), "chain": (0, 0)}
+              "tour": (2 + 5, 1 + 3), "chain": (0, 0),
+              "nodes": (0, 0), "explicit": (0, 0)}
     for name, drawing in warehouse_drawings.DRAWINGS.items():
         content = drawing(two_orders)
         assert (content.count(PICK), content.count(warehouse_drawings.COLORS["mug"])) == pieces[name]
+
+
+@pytest.mark.parametrize("router", [
+    SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighbourhoodRouting])
+def test_the_heuristics_accept_the_layout_from_nodes_and_arcs(router):
+    network = explicit_layout.explicit_layout().layout_network
+    nodes = network.node_list
+    picks = [PickPosition(1, 1, 1, node, 1) for node in [(1, 2), (2, 1), (3, 2)]]
+    route = router(
+        start_node=network.start_node, end_node=network.end_node,
+        closest_node_to_start=network.closest_node_to_start,
+        min_aisle_position=network.min_aisle_position, max_aisle_position=network.max_aisle_position,
+        distance_matrix=network.distance_matrix, predecessor_matrix=network.predecessor_matrix,
+        node_to_idx={node: i for i, node in enumerate(nodes)}, idx_to_node=dict(enumerate(nodes)),
+        picker=[], gen_tour=True, gen_item_sequence=True,
+    ).solve(picks).route
+    assert (route.route[0], route.route[-1]) == (network.start_node, network.end_node)
+    assert {pick.pick_node for pick in picks} <= set(route.route)
+    distances = network.distance_matrix  # the route can omit nodes on a cross aisle
+    assert sum(distances.at[a, b] for a, b in zip(route.route, route.route[1:])) == route.distance

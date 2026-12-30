@@ -20,15 +20,18 @@ WAREHOUSE = example()
 AISLES, LOCATIONS = WAREHOUSE.aisles["n_aisles"], WAREHOUSE.aisles["n_pick_locations"]
 TOUR = dict(gen_tour=True, gen_item_sequence=True)
 
-# Name of the drawing: title, router, rule in a few words
+# Name of the drawing: title, router, short description
 ROUTERS = {
-    "s_shape": ("S-shape", SShapeRouting, "Walk through every aisle with picks"),
-    "return": ("Return", ReturnRouting, "Enter and leave every aisle at the front"),
-    "midpoint": ("Midpoint", MidpointRouting, "Front half from the front, rear half from the rear"),
-    "largest_gap": ("Largest gap", LargestGapRouting, "Leave out the longest part without a pick"),
-    "nearest_neighbor": ("Nearest neighbor", NearestNeighbourhoodRouting, "Always go to the nearest pick"),
-    "ratliff_rosenthal": ("Ratliff/Rosenthal", RatliffRosenthalRouting, "Shortest tour"),
-    "u_shape": ("U-shape", UShapeRouting, "Up on the right side, back on the left side"),
+    "s_shape": ("S-shape", SShapeRouting, "Aisles are traversed completely, in alternating directions"),
+    "return": ("Return", ReturnRouting, "Every aisle is entered and left at the front"),
+    "midpoint": ("Midpoint", MidpointRouting,
+                 "The front half is collected from the front, the rear half from the rear"),
+    "largest_gap": ("Largest gap", LargestGapRouting, "The largest gap of an aisle is not traversed"),
+    "nearest_neighbor": ("Nearest neighbor", NearestNeighbourhoodRouting,
+                         "The nearest remaining pick is visited next"),
+    "u_shape": ("U-shape", UShapeRouting, "The right lane is followed to the rear, the left lane back"),
+    "ratliff_rosenthal": ("Ratliff/Rosenthal", RatliffRosenthalRouting,
+                          "A shortest tour is determined by dynamic programming"),
 }
 U_SHAPE_PICKS = [(1, 2), (2, 1), (2, 3), (3, 4), (4, 2)]
 
@@ -51,11 +54,13 @@ def routing(name):
 
 
 def routing_table():
-    lines = [".. list-table::", "   :header-rows: 1", "", "   * - Router", "     - Rule",
-             "     - Distance in the example"]
-    for name, (title, _, rule) in ROUTERS.items():
-        distance = "own layout" if name == "u_shape" else f"{tour(name)[1].distance:g}"
-        lines += [f"   * - `{title}`_", f"     - {rule}", f"     - {distance}"]
+    lines = [".. list-table::", "   :header-rows: 1", "", "   * - Router", "     - Description",
+             "     - Lanes per aisle", "     - Distance in the example"]
+    for name, (title, _, description) in ROUTERS.items():
+        u_shape = name == "u_shape"
+        distance = "other warehouse" if u_shape else f"{tour(name)[1].distance:g}"
+        lines += [f"   * - `{title}`_", f"     - {description}", f"     - {2 if u_shape else 1}",
+                  f"     - {distance}"]
     return "\n".join(lines) + "\n"
 
 

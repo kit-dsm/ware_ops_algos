@@ -18,9 +18,9 @@ class OrderPosition:
 
     Attributes:
         order_number: The `order_id` of the order.
-        article_id: The article that the customer wants.
-        amount: Pieces that the customer wants.
-        article_name: Name to show. The algorithms do not use it.
+        article_id: Identifier of the requested article.
+        amount: Number of requested items.
+        article_name: Name for display. It is not used by the algorithms.
     """
     order_number: int
     article_id: int
@@ -48,16 +48,17 @@ class ResolvedOrderPosition:
 
 @dataclass
 class Order:
-    """What a customer wants. It does not say where the goods are.
+    """A customer order with the requested articles and quantities. The storage locations are selected
+    later by item assignment.
 
-    The dates can be numbers or `datetime`. Scheduling needs numbers, in the same unit as the times of
-    the picker.
+    The dates can be numbers or `datetime` objects. Scheduling requires numbers in the same unit as the
+    times of the pickers.
 
     Attributes:
-        order_id: Number of the order. It has to be unique.
-        due_date: Time at which the order should be finished.
-        order_date: Time at which the order arrives. No tour with it starts earlier.
-        order_positions: The lines of the order.
+        order_id: Unique identifier of the order.
+        due_date: Time by which the order should be completed.
+        order_date: Time at which the order arrives. A tour that contains the order cannot begin earlier.
+        order_positions: Lines of the order.
     """
     order_id: int
     due_date: Optional[datetime.datetime | float] = None

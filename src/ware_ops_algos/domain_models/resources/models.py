@@ -84,19 +84,20 @@ class Pallet:
 
 @dataclass
 class PickCart:
-    """The cart of a picker. It has boxes of the same size.
+    """Cart of a picker with boxes of equal size.
 
-    The load is measured in one or more dimensions, and a tour has to fit in all of them. A single piece
-    has to fit into one box.
+    The load is measured in one or more dimensions, and a tour must not exceed the capacity in any of them.
+    Each single item has to fit into one box.
 
     Attributes:
-        n_dimension: Number of dimensions, so the length of `dimensions`.
-        capacities: Capacity of one box in each dimension, in the unit of the dimension.
-        dimensions: What is measured: pieces, orders, order lines, weight or volume. Weight and
-            volume come from the articles, in the same unit as the capacity.
+        n_dimension: Number of dimensions, equal to the length of `dimensions`.
+        capacities: Capacity of one box in each dimension.
+        dimensions: Measured quantities: items, orders, order lines, weight or volume. An order line that
+            is picked at several storage locations counts once per location. Weight and volume are taken
+            from the articles and must have the same unit as the capacity.
         n_boxes: Number of boxes on the cart.
-        box_can_mix_orders: If true, orders share the boxes, and only the capacity of all boxes
-            together counts. If false, a box holds goods of one order, but an order can fill several
+        box_can_mix_orders: If true, the orders share the boxes, and only the total capacity of the cart is
+            limited. If false, each box contains items of one order only, but an order can occupy several
             boxes.
     """
     n_dimension: Optional[int] = None
@@ -111,16 +112,16 @@ class Resource:
     """A picker.
 
     Attributes:
-        id: Number of the picker. It has to be unique.
-        capacity: Pieces that the picker can carry in one tour. Only the method that solves batching
-            and routing together uses it. All others use `pick_cart`.
+        id: Unique identifier of the picker.
+        capacity: Number of items that the picker can carry in one tour. It is used only by the method that
+            solves batching and routing jointly. All other algorithms use `pick_cart`.
         speed: Distance per unit of time, for example meters per second.
-        time_per_pick: Time for one pick. A pick is one article of one order at one location, no
-            matter how many pieces.
-        pick_cart: The cart.
-        tour_setup_time: Time before every tour, for example to fetch a cart. Scheduling needs it,
-            also if it is 0.
-        current_location: Node where the picker is now.
+        time_per_pick: Time for one pick, independent of the number of items. A pick comprises the items of
+            one article that are taken for one order at one storage location.
+        pick_cart: Cart of the picker.
+        tour_setup_time: Time before each tour, for example to fetch a cart. Scheduling requires a value,
+            which can be 0.
+        current_location: Node at which the picker is located.
     """
     id: int
     capacity: Optional[int] = None
