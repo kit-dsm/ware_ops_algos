@@ -11,7 +11,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   amount=5)` becomes `Stock(Location((1, 2)), article_id=7, amount=5)`.
 - `StorageLocations` has the fields `stock` and `locations`. It finds the stock of an article without
   `build_article_location_mapping()`: `stock_of(article_id)` replaces `get_locations_by_article_id` and
-  `article_location_mapping`. More items are stored with `add`.
+  `article_location_mapping`. More items are stored with `add`. Two different locations with the same
+  `location_id` are an error.
 - `PickPosition.amount` is the number of items that are picked at the location. Before, this was
   `in_store`, and `amount` was the total of the order. `location` replaces `pick_node` in the constructor.
   `pick_node` can still be read.

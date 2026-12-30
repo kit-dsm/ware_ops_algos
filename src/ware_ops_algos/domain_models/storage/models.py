@@ -31,8 +31,9 @@ class Location:
     Attributes:
         node: Node from which the items are picked. With parallel aisles, this is the aisle and the number
             of the storage location in the aisle.
-        location_id: Identifier of the location. By default, this is the node. Several locations at one
-            node, for example shelves above each other, need different identifiers.
+        location_id: Identifier of the location. It has to be unique in the warehouse. By default, this is
+            the node. Several locations at one node, for example shelves above each other, need different
+            identifiers.
         bbox: Outline of the location in the floor plan.
     """
     node: Hashable
@@ -75,12 +76,25 @@ class StorageLocations(BaseDomainObject):
     stock: list[Stock] = field(default_factory=list)
     locations: list[Location] = field(default_factory=list)
     _stock_of: dict[int, list[Stock]] = field(init=False, repr=False, compare=False)
+    _location_of: dict[Hashable, Location] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
-        self.locations = list(dict.fromkeys([*self.locations, *(entry.location for entry in self.stock)]))
-        self._stock_of = {}
+        given, self.locations = self.locations, []
+        self._stock_of, self._location_of = {}, {}
+        for location in given:
+            self._add_location(location)
         for entry in self.stock:
+            self._add_location(entry.location)
             self._stock_of.setdefault(entry.article_id, []).append(entry)
+
+    def _add_location(self, location: Location) -> None:
+        known = self._location_of.get(location.location_id)
+        if known is None:
+            self._location_of[location.location_id] = location
+            self.locations.append(location)
+        elif known != location:
+            raise ValueError(f"two different locations have the location_id {location.location_id}: "
+                             f"{known} and {location}")
 
     def stock_of(self, article_id: int) -> list[Stock]:
         """The stock of an article at all its locations. The list is empty if there is none."""
@@ -88,10 +102,9 @@ class StorageLocations(BaseDomainObject):
 
     def add(self, stock: Stock) -> None:
         """Store more items."""
+        self._add_location(stock.location)
         self.stock.append(stock)
         self._stock_of.setdefault(stock.article_id, []).append(stock)
-        if stock.location not in self.locations:
-            self.locations.append(stock.location)
 
     def copy(self, article_ids: Iterable[int] | None = None) -> StorageLocations:
         """Copy the stock, so that `take` and `add` do not change this object.

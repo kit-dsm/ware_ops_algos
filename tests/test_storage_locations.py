@@ -66,3 +66,18 @@ def test_two_locations_at_one_node_have_their_own_stock():
         storage.take([_pick(1, lower, 2)])
     storage.take([_pick(1, upper, 2)])
     assert [entry.amount for entry in storage.stock] == [1, 3]
+
+
+def test_two_locations_with_the_same_identifier_are_an_error():
+    first, second = Location((1, 1), "slot 5"), Location((2, 1), "slot 5")
+    message = r"two different locations have the location_id slot 5: .*\(1, 1\).*\(2, 1\)"
+    with pytest.raises(ValueError, match=message):
+        StorageLocations(StorageType.SCATTERED, [Stock(first, 1, 2), Stock(second, 1, 3)])
+    with pytest.raises(ValueError, match=message):
+        StorageLocations(StorageType.SCATTERED, [Stock(second, 1, 3)], locations=[first])
+    storage = StorageLocations(StorageType.SCATTERED, [Stock(first, 1, 2)])
+    with pytest.raises(ValueError, match=message):
+        storage.add(Stock(second, 1, 3))
+    assert storage == StorageLocations(StorageType.SCATTERED, [Stock(first, 1, 2)])
+    storage.add(Stock(Location((1, 1), "slot 5"), 2, 3))  # the same location again
+    assert storage.locations == [first]
