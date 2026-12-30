@@ -3,6 +3,24 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new minor version
 (0.x) may change the interface and a new patch version (0.x.y) only corrects errors.
 
+## Unreleased
+
+### Changed
+
+- `Location` is only the place. The new class `Stock` holds the items: `Location(x=1, y=2, article_id=7,
+  amount=5)` becomes `Stock(Location((1, 2)), article_id=7, amount=5)`.
+- `StorageLocations` has the fields `stock` and `locations`. It finds the stock of an article without
+  `build_article_location_mapping()`: `stock_of(article_id)` replaces `get_locations_by_article_id` and
+  `article_location_mapping`. More items are stored with `add`. Two different locations with the same
+  `location_id` are an error.
+- `PickPosition.amount` is the number of items that are picked at the location. Before, this was
+  `in_store`, and `amount` was the total of the order. `location` replaces `pick_node` in the constructor.
+  `pick_node` can still be read.
+
+### Removed
+
+- `StorageLocation`, `StorageSlot`, `Position` and `StorageLocations.location_article_mapping`.
+
 ## 0.4.0 (2026-12-29)
 
 Results change only if several orders need the same article and it is at several locations.

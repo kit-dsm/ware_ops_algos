@@ -8,7 +8,7 @@ from typing import Generic, TypeVar, Optional, Any, NamedTuple, Deque
 import time
 import logging
 
-from ware_ops_algos.domain_models import Order, ResolvedOrderPosition, OrderPosition, Resource
+from ware_ops_algos.domain_models import Location, Order, ResolvedOrderPosition, OrderPosition, Resource
 
 I = TypeVar("I")  # input type
 O = TypeVar("O")  # output type
@@ -29,17 +29,21 @@ class PickPosition:
     Attributes:
         order_number: The `order_id` of the order.
         article_id: Identifier of the article.
-        amount: Total number of items of this article that the order requests, over all storage locations.
-        pick_node: Node from which the items are picked.
-        in_store: Number of items that are picked at this node. This is not the stock.
+        location: The storage location.
+        amount: Number of items that are picked at this location. If an order requests more, the other items
+            are in further pick positions.
         article_name: Name for display. It is not used by the algorithms.
     """
     order_number: int
     article_id: int
+    location: Location
     amount: int
-    pick_node: tuple[int, int]
-    in_store: int
-    article_name: Optional[str] = None,
+    article_name: Optional[str] = None
+
+    @property
+    def pick_node(self):
+        """Node from which the items are picked."""
+        return self.location.node
 
 
 @dataclass

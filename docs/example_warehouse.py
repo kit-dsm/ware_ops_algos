@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from ware_ops_algos.algorithms import PickPosition
-from ware_ops_algos.domain_models import Resource
+from ware_ops_algos.domain_models import Location, Resource
 
 START = (1, -1)
 PICKS = [(1, 1), (2, 2), (2, 3), (2, 4), (3, 2), (3, 4), (4, 4)]  # in example()
@@ -57,7 +57,7 @@ class Warehouse:
         return values[index[a], index[b]]
 
     def route(self, router, nodes, **arguments):
-        picks = [PickPosition(order_number=1, article_id=i, amount=1, pick_node=node, in_store=1)
+        picks = [PickPosition(order_number=1, article_id=i, location=Location(node), amount=1)
                  for i, node in enumerate(nodes)]
         return router(**self.arguments, **arguments).solve(picks).route
 

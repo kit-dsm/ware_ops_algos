@@ -6,25 +6,25 @@ from scipy.sparse.csgraph import shortest_path
 from ware_ops_algos.algorithms import RatliffRosenthalRouting, GreedyItemAssignment
 from ware_ops_algos.algorithms.algorithm_interfaces import NodeType
 from ware_ops_algos.domain_models import (
-    Resource, Location, StorageLocations, StorageType,
+    Resource, Location, Stock, StorageLocations, StorageType,
     OrderPosition, Order, OrdersDomain, OrderType,
 )
 from ware_ops_algos.domain_models.layout.graph_generators import ShelfStorageGraphGenerator
 
 # Synthetic instance from the original paper
-LOCATIONS = [
-    Location(x=1, y=3,  article_id=1,  amount=1),
-    Location(x=1, y=8,  article_id=2,  amount=1),
-    Location(x=1, y=11, article_id=3,  amount=1),
-    Location(x=2, y=5,  article_id=4,  amount=1),
-    Location(x=2, y=11, article_id=5,  amount=1),
-    Location(x=3, y=3,  article_id=6,  amount=1),
-    Location(x=3, y=9,  article_id=7,  amount=1),
-    Location(x=3, y=12, article_id=8,  amount=1),
-    Location(x=5, y=7,  article_id=9,  amount=1),
-    Location(x=6, y=2,  article_id=10, amount=1),
-    Location(x=6, y=9,  article_id=11, amount=1),
-    Location(x=6, y=10, article_id=12, amount=1),
+STOCK = [
+    Stock(Location((1, 3)), article_id=1, amount=1),
+    Stock(Location((1, 8)), article_id=2, amount=1),
+    Stock(Location((1, 11)), article_id=3, amount=1),
+    Stock(Location((2, 5)), article_id=4, amount=1),
+    Stock(Location((2, 11)), article_id=5, amount=1),
+    Stock(Location((3, 3)), article_id=6, amount=1),
+    Stock(Location((3, 9)), article_id=7, amount=1),
+    Stock(Location((3, 12)), article_id=8, amount=1),
+    Stock(Location((5, 7)), article_id=9, amount=1),
+    Stock(Location((6, 2)), article_id=10, amount=1),
+    Stock(Location((6, 9)), article_id=11, amount=1),
+    Stock(Location((6, 10)), article_id=12, amount=1),
 ]
 
 ORDER_POSITIONS = [
@@ -51,8 +51,7 @@ RR_KWARGS = dict(
 
 @pytest.fixture
 def pick_list():
-    storage = StorageLocations(StorageType.DEDICATED, locations=LOCATIONS)
-    storage.build_article_location_mapping()
+    storage = StorageLocations(StorageType.DEDICATED, STOCK)
     order = Order(order_id=1, order_positions=ORDER_POSITIONS)
     orders = OrdersDomain(OrderType.STANDARD, orders=[order])
     ia_sol = GreedyItemAssignment(storage).solve(orders.orders)

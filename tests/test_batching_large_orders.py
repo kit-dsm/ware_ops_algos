@@ -6,7 +6,7 @@ from ware_ops_algos.algorithms import (
     MinDistanceSimilarity, NearestNeighbourhoodRouting, OrderNrFifoBatching, PickPosition,
     RandomBatching, SeedBatching, SwapNeighborhood, WarehouseOrder,
 )
-from ware_ops_algos.domain_models import Article, Articles, ArticleType, DimensionType, PickCart
+from ware_ops_algos.domain_models import Article, Articles, ArticleType, DimensionType, Location, PickCart
 
 NODES = [(0, 0), (1, 1), (1, 2), (1, 3)]
 DISTANCES = pd.DataFrame([[abs(a[0] - b[0]) + abs(a[1] - b[1]) for b in NODES] for a in NODES])
@@ -33,7 +33,7 @@ def test_an_order_larger_than_the_cart_is_an_error(batching):
 
     def solve(*amounts):
         orders = [WarehouseOrder(i, due_date=i, order_date=i, pick_positions=(
-            PickPosition(i, 1, amount, NODES[i], amount),)) for i, amount in enumerate(amounts, 1)]
+            PickPosition(i, 1, Location(NODES[i]), amount),)) for i, amount in enumerate(amounts, 1)]
         return batching(cart, articles, **OPTIONS.get(batching, {})).solve(orders).batches
 
     assert sorted(o.order_id for batch in solve(3, 5, 2) for o in batch.orders) == [1, 2, 3]

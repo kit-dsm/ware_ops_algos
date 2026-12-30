@@ -115,7 +115,7 @@ class CapacityChecker:
         for d, dim_type in enumerate(self.pick_cart.dimensions):
             if dim_type == DimensionType.ITEMS:
                 # Count items
-                consumption[d] = sum(pos.in_store for pos in order.pick_positions)
+                consumption[d] = sum(pos.amount for pos in order.pick_positions)
             elif dim_type == DimensionType.ORDERLINES:
                 # Count order lines (positions)
                 consumption[d] = len(order.pick_positions)
@@ -125,7 +125,7 @@ class CapacityChecker:
             elif dim_type == DimensionType.WEIGHT:
                 for pos in order.pick_positions:
                     article_id = pos.article_id
-                    quantity = pos.in_store
+                    quantity = pos.amount
                     article_dims = self.article_dimensions[article_id]
                     dim_idx = self._get_article_dim_index(d)
                     consumption[d] += quantity * article_dims[dim_idx]
@@ -133,7 +133,7 @@ class CapacityChecker:
                 # Sum (quantity × article_dimension)
                 for pos in order.pick_positions:
                     article_id = pos.article_id
-                    quantity = pos.in_store
+                    quantity = pos.amount
                     article_dims = self.article_dimensions[article_id]
                     dim_idx = self._get_article_dim_index(d)
                     consumption[d] += quantity * article_dims[dim_idx]

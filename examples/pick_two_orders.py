@@ -11,7 +11,7 @@ from ware_ops_algos.algorithms import (
 from ware_ops_algos.domain_models import (
     Article, Articles, ArticleType, BaseWarehouseDomain, DimensionType, LayoutData, LayoutNetwork,
     LayoutParameters, LayoutType, Location, Order, OrderPosition, OrdersDomain, OrderType, PickCart,
-    Resource, Resources, ResourceType, StorageLocations, StorageType,
+    Resource, Resources, ResourceType, Stock, StorageLocations, StorageType,
 )
 from ware_ops_algos.domain_models.layout.graph_generators import (
     ShelfStorageGraphGenerator, distance_matrix_generator,
@@ -47,15 +47,14 @@ def main() -> dict:
     print(f"{network.distance_matrix.at[(2, 2), (3, 1)]:g} m")
     # [storage]
     shirt, mug = 1, 2
-    storage = StorageLocations(StorageType.SCATTERED, locations=[
-        Location(x=2, y=2, article_id=shirt, amount=3),
-        Location(x=3, y=4, article_id=shirt, amount=2),
-        Location(x=3, y=1, article_id=mug, amount=9),
+    storage = StorageLocations(StorageType.SCATTERED, [
+        Stock(Location((2, 2)), article_id=shirt, amount=3),
+        Stock(Location((3, 4)), article_id=shirt, amount=2),
+        Stock(Location((3, 1)), article_id=mug, amount=9),
     ])
-    storage.build_article_location_mapping()
 
-    for location in storage.get_locations_by_article_id(shirt):
-        print(f"{location.amount} shirts at {(location.x, location.y)}")
+    for entry in storage.stock_of(shirt):
+        print(f"{entry.amount} shirts at {entry.location.node}")
     # [orders]
     orders = [
         Order(7, order_date=0, due_date=90, order_positions=[
@@ -71,8 +70,7 @@ def main() -> dict:
 
     for order in warehouse_orders:
         for pick in order.pick_positions:
-            print(f"order {order.order_id}: {pick.in_store} of {pick.amount} {pick.article_name} "
-                  f"at {pick.pick_node}")
+            print(f"order {order.order_id}: {pick.amount} {pick.article_name} at {pick.pick_node}")
     # [picker]
     cart = PickCart(n_dimension=1, dimensions=[DimensionType.ITEMS], capacities=[6],
                     n_boxes=2, box_can_mix_orders=False)

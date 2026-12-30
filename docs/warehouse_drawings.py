@@ -33,10 +33,10 @@ def _arrow(x1, y1, x2, y2):
 
 def _warehouse(example, title, side, goods=True, **arguments):
     names = _names(example)
-    stock = {(place.x, place.y): place for place in example["storage"].locations} if goods else {}
+    stock = {entry.location.node: entry for entry in example["storage"].stock} if goods else {}
     return figure([panel(
-        title, "", 4, 4, {node: COLORS[names[place.article_id]] for node, place in stock.items()},
-        labels={node: place.amount for node, place in stock.items()}, network=example["network"].graph,
+        title, "", 4, 4, {node: COLORS[names[entry.article_id]] for node, entry in stock.items()},
+        labels={node: entry.amount for node, entry in stock.items()}, network=example["network"].graph,
         side=(SIDE, side), **arguments)], 1)
 
 
@@ -52,10 +52,10 @@ def layout(example):
 
 def storage(example):
     names, side = _names(example), text(0, 62, "Location", bold=True) + text(70, 62, "Goods", bold=True)
-    for row, place in enumerate(example["storage"].locations):
-        y, name = 88 + 26 * row, names[place.article_id]
-        side += (text(0, y, (place.x, place.y)) + _pieces(70, y, name, place.amount)
-                 + text(70 + place.amount * (PIECE + 2) + 6, y, f"{place.amount} {name}s"))
+    for row, entry in enumerate(example["storage"].stock):
+        y, name = 88 + 26 * row, names[entry.article_id]
+        side += (text(0, y, entry.location.node) + _pieces(70, y, name, entry.amount)
+                 + text(70 + entry.amount * (PIECE + 2) + 6, y, f"{entry.amount} {name}s"))
     return _warehouse(example, "Storage", side)
 
 
@@ -71,7 +71,7 @@ def orders(example):
             side += _pieces(28, y + 21 + 20 * row, line.article_name, line.amount)
         for row, pick in enumerate(assigned.pick_positions):
             side += (text(176, y + 21 + 20 * row, pick.pick_node)
-                     + _pieces(222, y + 21 + 20 * row, pick.article_name, pick.in_store))
+                     + _pieces(222, y + 21 + 20 * row, pick.article_name, pick.amount))
         y += height + 10
     return _warehouse(example, "Orders", side)
 
@@ -83,8 +83,8 @@ def tour(example):
         x = number * 112
         side += _box(x, 61, 106, 40) + text(x + 8, 75, f"order {order.order_id}", size=12)
         for pick in order.pick_positions:
-            side += _pieces(x + 8, 93, pick.article_name, pick.in_store)
-            x += pick.in_store * (PIECE + 2)
+            side += _pieces(x + 8, 93, pick.article_name, pick.amount)
+            x += pick.amount * (PIECE + 2)
     side += (f'<path d="M-4 104H222" stroke="{NAVY}" stroke-width="3"/>'
              + "".join(f'<circle cx="{x}" cy="110" r="5" fill="white" stroke="{NAVY}" stroke-width="2"/>'
                        for x in (25, 193)))
@@ -111,7 +111,7 @@ def chain(example):
         ("Order", f"{first.order_id}: " + ", ".join(
             f"{line.amount} {line.article_name}{'s' * (line.amount > 1)}" for line in first.order_positions)),
         ("WarehouseOrder", f"{assigned.order_id}: " + ", ".join(
-            f"{pick.in_store} at {pick.pick_node}" for pick in assigned.pick_positions)),
+            f"{pick.amount} at {pick.pick_node}" for pick in assigned.pick_positions)),
         ("BatchObject", "orders " + " and ".join(str(order.order_id) for order in route.batch.orders)
          + " on one cart"),
         ("Route", f"{route.distance:g} m"),

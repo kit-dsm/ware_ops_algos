@@ -169,7 +169,7 @@ class SavingsBatching(Batching, ABC):
         merged_orders = orders_a + orders_b
 
         # Capacity check
-        # total_amount = sum(pos.in_store for o in merged_orders for pos in o.pick_positions)
+        # total_amount = sum(pos.amount for o in merged_orders for pos in o.pick_positions)
         # if total_amount > self.picker_capa:
         #     return 0
         if not self.capacity_checker.orders_fit(merged_orders):

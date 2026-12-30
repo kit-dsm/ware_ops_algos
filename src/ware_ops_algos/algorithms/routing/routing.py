@@ -1631,9 +1631,6 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
     def __init__(self, storage_locations: StorageLocations, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.storage_locations = storage_locations
-        if not hasattr(storage_locations, "article_location_mapping") or \
-                storage_locations.article_location_mapping is None:
-            storage_locations.build_article_location_mapping()
 
         self.state_graph: nx.MultiDiGraph = nx.MultiDiGraph()
         self.demand: dict[int, int] = {}
@@ -1685,7 +1682,7 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
         for _, _, _, edge in route_edges:
             for item in self.aisle_content.get(edge.get("aisle"), []):
                 if any(low <= item["y"] <= high for low, high in edge["coverage"]):
-                    stock[item["article_id"]].append([item["amount"], (edge["aisle"], item["y"])])
+                    stock[item["article_id"]].append([item["amount"], item["location"]])
         for locations in stock.values():
             locations.sort(key=lambda location: -location[0])
 
@@ -1706,9 +1703,8 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
                     picks[order_number].append(PickPosition(
                         order_number=order_number,
                         article_id=article_id,
-                        amount=amount,
-                        pick_node=location[1],
-                        in_store=quantity,
+                        location=location[1],
+                        amount=quantity,
                         article_name=names[article_id],
                     ))
         return [WarehouseOrder(order_id=order_number, pick_positions=order_picks)
@@ -1720,10 +1716,11 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
         self.aisle_total_supply = defaultdict(lambda: defaultdict(int))
 
         for article_id in self.demand:
-            for loc in self.storage_locations.get_locations_by_article_id(article_id):
-                j, y = int(loc.x), int(loc.y)
+            for loc in self.storage_locations.stock_of(article_id):
+                j, y = map(int, loc.location.node)
                 self.aisle_content[j].append({
                     "y": y,
+                    "location": loc.location,
                     "article_id": loc.article_id,
                     "amount": loc.amount,
                 })

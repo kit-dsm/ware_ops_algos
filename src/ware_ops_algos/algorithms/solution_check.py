@@ -52,23 +52,23 @@ def _goods(domain: BaseWarehouseDomain, routes: list[Route]) -> Iterator[str]:
         for position in order.order_positions:
             missing[order.order_id][position.article_id] += position.amount
     stock = Counter()
-    for location in domain.storage.locations:
-        stock[(location.x, location.y), location.article_id] += location.amount
+    for entry in domain.storage.stock:
+        stock[entry.location.location_id, entry.article_id] += entry.amount
     taken = Counter()
     for route in routes:
         for order in route.batch.orders:
             for pick in order.pick_positions:
-                missing[order.order_id][pick.article_id] -= pick.in_store
-                if pick.in_store < 0:
-                    yield f"order {order.order_id}: {pick.in_store} of article {pick.article_id} picked"
-                place = tuple(pick.pick_node), pick.article_id
-                taken[place] += pick.in_store
+                missing[order.order_id][pick.article_id] -= pick.amount
+                if pick.amount < 0:
+                    yield f"order {order.order_id}: {pick.amount} of article {pick.article_id} picked"
+                place = pick.location.location_id, pick.article_id
+                taken[place] += pick.amount
                 if place not in stock:
-                    yield f"order {order.order_id}: article {pick.article_id} is not at {pick.pick_node}"
-    for (node, article_id), amount in taken.items():
-        if (node, article_id) in stock and amount > stock[node, article_id]:
-            yield (f"{amount} of article {article_id} are taken from {node}, "
-                   f"but the stock is {stock[node, article_id]}")
+                    yield f"order {order.order_id}: article {pick.article_id} is not at {place[0]}"
+    for (location_id, article_id), amount in taken.items():
+        if (location_id, article_id) in stock and amount > stock[location_id, article_id]:
+            yield (f"{amount} of article {article_id} are taken from {location_id}, "
+                   f"but the stock is {stock[location_id, article_id]}")
     for order_id, amounts in missing.items():
         for article_id, amount in amounts.items():
             if amount:
@@ -113,9 +113,9 @@ def _load(order: WarehouseOrder, dimension: DimensionType, articles: dict[int, A
     if dimension == DimensionType.ORDERLINES:
         return len(order.pick_positions)
     if dimension == DimensionType.ITEMS:
-        return sum(pick.in_store for pick in order.pick_positions)
+        return sum(pick.amount for pick in order.pick_positions)
     # The other dimensions are named like the attribute of the article.
-    return sum(pick.in_store * getattr(articles[pick.article_id], dimension.value)
+    return sum(pick.amount * getattr(articles[pick.article_id], dimension.value)
                for pick in order.pick_positions)
 
 

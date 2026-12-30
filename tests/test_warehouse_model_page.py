@@ -14,6 +14,7 @@ from ware_ops_algos.algorithms import (
     LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting, PickPosition, ReturnRouting,
     SShapeRouting,
 )
+from ware_ops_algos.domain_models import Location
 
 PAGE = Path(__file__).parents[1] / "docs/source/warehouse_model.rst"
 
@@ -67,7 +68,7 @@ def test_goods_have_the_same_color_in_all_drawings(two_orders):
 def test_the_heuristics_accept_the_layout_from_nodes_and_arcs(router):
     network = explicit_layout.explicit_layout().layout_network
     nodes = network.node_list
-    picks = [PickPosition(1, 1, 1, node, 1) for node in [(1, 2), (2, 1), (3, 2)]]
+    picks = [PickPosition(1, 1, Location(node), 1) for node in [(1, 2), (2, 1), (3, 2)]]
     route = router(
         start_node=network.start_node, end_node=network.end_node,
         closest_node_to_start=network.closest_node_to_start,

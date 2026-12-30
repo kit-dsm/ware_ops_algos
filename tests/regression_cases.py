@@ -27,6 +27,7 @@ from ware_ops_algos.algorithms.batching.moves import ShiftNeighborhood, SwapNeig
 from ware_ops_algos.algorithms.scheduling.scheduling import build_jobs
 from ware_ops_algos.domain_models import (
     Article, BaseWarehouseDomain, DimensionType, Location, Order, OrderPosition, PickCart, Resource,
+    Stock,
 )
 
 ITEMS, WEIGHT, VOLUME = DimensionType.ITEMS, DimensionType.WEIGHT, DimensionType.VOLUME
@@ -62,7 +63,7 @@ def _case(name, rng, warehouse, limits, n_pickers=1, same_pickers=True, spare=6,
         own = range(article, len(places), 8)
         for _ in range(needed[article] + spare):
             amounts[rng.choice(own)] += 1
-    locations = [Location(x, y, i % 8, amounts[i]) for i, (x, y) in enumerate(places) if amounts[i]]
+    stock = [Stock(Location(node), i % 8, amounts[i]) for i, node in enumerate(places) if amounts[i]]
     can_mix = rng.random() < 0.5
     n_boxes = rng.randint(1, 2) if can_mix else rng.randint(2, 3)  # room for two orders or more
     pickers = []
@@ -72,7 +73,7 @@ def _case(name, rng, warehouse, limits, n_pickers=1, same_pickers=True, spare=6,
                         n_boxes=n_boxes, box_can_mix_orders=can_mix)
         pickers.append(Resource(i, speed=1 + larger / 2, time_per_pick=3 + 2 * larger, tour_setup_time=5,
                                 pick_cart=cart))
-    return Case(name, warehouse, _domain(warehouse, articles, locations, orders, pickers), **options)
+    return Case(name, warehouse, _domain(warehouse, articles, stock, orders, pickers), **options)
 
 
 def _renumbered(warehouse, aisles, locations):
