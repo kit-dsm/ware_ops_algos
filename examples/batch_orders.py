@@ -24,7 +24,7 @@ def main() -> None:
     ).resolved_orders
 
     batching = OrderNrFifoBatching(
-        pick_cart=domain.resources.resources[0].pick_cart,
+        pick_cart=domain.resources.pick_cart,
         articles=domain.articles,
     )
     solution = batching.solve(resolved_orders)

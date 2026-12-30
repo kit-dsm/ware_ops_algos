@@ -10,7 +10,7 @@ from ware_ops_algos.algorithms.algorithm_interfaces import (
     BatchObject, CombinedRoutingSolution, Route, WarehouseOrder,
 )
 # from ware_ops_algos.algorithms.batching.batching_utils import build_pick_lists
-from ware_ops_algos.domain_models import Resource
+from ware_ops_algos.domain_models import PickCart
 
 from ware_ops_algos.algorithms.routing.routing import Routing, check_solved
 
@@ -20,7 +20,7 @@ class RoutingBatchingAssigning(Routing, ABC):
     :param network_graph: the network graph
     :param order_list: list of orders or just one order, each order is a dictionary with at least keys 'batch_number' or 'order_number'
     :param distance_matrix: the distance matrix
-    :param picker_list: list[{'id': int, 'speed': m/sec, 'time_to_pick': sec, 'capacity': int}], can be a list of pickers or a single picker
+    :param pick_cart: cart that all pickers have
     :param kwargs: additional keyword arguments"""
 
     def __init__(self,
@@ -28,7 +28,7 @@ class RoutingBatchingAssigning(Routing, ABC):
                  end_node: tuple[int, int],
                  distance_matrix: pd.DataFrame,
                  predecessor_matrix: np.array,
-                 picker: list[Resource],
+                 pick_cart: PickCart,
                  gen_tour: bool = False,
                  gen_item_sequence: bool = False,
                  time_limit: int | None =None,
@@ -42,12 +42,12 @@ class RoutingBatchingAssigning(Routing, ABC):
             max_aisle_position=0,
             distance_matrix=distance_matrix,
             predecessor_matrix=predecessor_matrix,
-            picker=picker,
             gen_tour=gen_tour,
             gen_item_sequence=gen_item_sequence,
             **kwargs
         )
 
+        self.pick_cart = pick_cart
         self.item_sequence = []
         self.route = []
         self.distance_per_batch = None # Placeholder for distances
@@ -153,7 +153,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
         end_node: tuple[int, int],
         distance_matrix: pd.DataFrame,
         predecessor_matrix: np.ndarray,
-        picker: list[Resource],
+        pick_cart: PickCart,
         gen_tour: bool = False,
         gen_item_sequence: bool = False,
         time_limit: int | None = None,
@@ -164,7 +164,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
             end_node=end_node,
             distance_matrix=distance_matrix,
             predecessor_matrix=predecessor_matrix,
-            picker=picker,
+            pick_cart=pick_cart,
             gen_tour=gen_tour,
             gen_item_sequence=gen_item_sequence,
             time_limit=time_limit,
@@ -221,9 +221,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
         self.len_item_numbers = len(self.list_item_numbers)
         self.range_item_number = range(self.len_item_numbers)
 
-        self.picker_id = [p.id for p in self.picker]
-        self.num_pickers = len(self.picker)
-        self.Q = self.picker[0].capacity  # uniform capacity
+        self.Q = self.pick_cart.capacities[0] * self.pick_cart.n_boxes
 
         # Total size per order: s_o
         df = pd.DataFrame(

@@ -8,7 +8,7 @@ from typing import Generic, TypeVar, Optional, Any, NamedTuple, Deque
 import time
 import logging
 
-from ware_ops_algos.domain_models import Location, Order, ResolvedOrderPosition, OrderPosition, Resource
+from ware_ops_algos.domain_models import Location, Order, ResolvedOrderPosition, OrderPosition
 
 I = TypeVar("I")  # input type
 O = TypeVar("O")  # output type
@@ -164,25 +164,25 @@ class Route:
 
 @dataclass(frozen=True)
 class Job:
-    """A tour with its processing time, created by `build_jobs` as input for scheduling.
+    """A tour that has to be done, created by `build_jobs` as input for scheduling.
 
     Attributes:
         job_id: Identifier of the job.
-        processing_time: Time for traveling and picking, without setup. `build_jobs` calculates it for the
-            first picker.
+        route: Tour of the job.
         release_time: Earliest time at which the job can begin. By default, this is the arrival of the last
             order of the tour.
         due_date: Earliest due date of the orders, or infinity if no order has a due date.
-        n_picks: Number of picks.
-        route: Tour of the job.
     """
     job_id: int
-    processing_time: float
+    route: Route
     release_time: float
     due_date: float
-    n_picks: int
-    route: Optional[Route] = None
     batch: Optional[BatchObject] = None
+
+    @property
+    def n_picks(self) -> int:
+        """Number of picks."""
+        return self.route.n_picks
 
     @property
     def distance(self) -> float:
@@ -198,15 +198,17 @@ class ScheduledJob:
     """A job that has been assigned to a picker and a time.
 
     Attributes:
-        job: The job, with the `processing_time` of the assigned picker.
-        picker_id: The `id` of the picker.
+        job: The job.
+        resource_id: The `resource_id` of the picker.
         start_time: Time at which the picker leaves the start point, after the setup.
         end_time: Time at which the picker completes the tour.
+        processing_time: Time that this picker needs for traveling and picking, without setup.
     """
     job: Job
-    picker_id: str
+    resource_id: int
     start_time: float
     end_time: float
+    processing_time: float
 
     @property
     def tardiness(self) -> float:

@@ -130,7 +130,6 @@ def build_domain() -> BaseWarehouseDomain:
     )
 
     pick_cart = PickCart(
-        n_dimension=3,
         capacities=[6, 10, 10],
         dimensions=[
             DimensionType.ITEMS,
@@ -144,8 +143,7 @@ def build_domain() -> BaseWarehouseDomain:
         tpe=ResourceType.HUMAN,
         resources=[
             Resource(
-                id=1,
-                capacity=6,
+                resource_id=1,
                 speed=1.0,
                 time_per_pick=1.0,
                 pick_cart=pick_cart,
@@ -167,7 +165,7 @@ def build_domain() -> BaseWarehouseDomain:
 
 def main() -> None:
     domain = build_domain()
-    cart = domain.resources.resources[0].pick_cart
+    cart = domain.resources.pick_cart
 
     print(f"Layout: {domain.layout.graph_data.n_aisles} aisles")
     print(f"Articles: {len(domain.articles.articles)}")

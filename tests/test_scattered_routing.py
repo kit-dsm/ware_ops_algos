@@ -25,7 +25,7 @@ def _instance(seed):
                  for i, node in enumerate(rng.sample(warehouse.locations, 8))]
     orders = [Order(i, order_positions=[OrderPosition(i, 0, 1), OrderPosition(i, 0, rng.randint(1, 2)),
                                         OrderPosition(i, 1, rng.randint(1, 4))]) for i in range(3)]
-    cart = PickCart(1, [9], [DimensionType.ITEMS], n_boxes=1, box_can_mix_orders=True)
+    cart = PickCart([DimensionType.ITEMS], [9], n_boxes=1, box_can_mix_orders=True)
     return warehouse, _domain(warehouse, [Article(i) for i in range(3)], stock, orders,
                               [Resource(0, speed=1, time_per_pick=3, tour_setup_time=5, pick_cart=cart)])
 
@@ -50,7 +50,7 @@ def test_scattered_routing_saves_a_batch_that_can_be_scheduled(seed):
         assert route.distance == pytest.approx(chosen)
         assert route.distance <= other + 1e-6
     check_solution(domain, routes)
-    jobs = SPTScheduling(domain.resources).solve(build_jobs(routes, domain.resources)).jobs
+    jobs = SPTScheduling(domain.resources).solve(build_jobs(routes)).jobs
     check_solution(domain, routes, jobs)
 
 

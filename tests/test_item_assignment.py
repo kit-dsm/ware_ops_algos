@@ -30,7 +30,7 @@ def _solver(assignment, amounts):
             routing_class_kwargs=dict(
                 start_node=(0, 0), end_node=(0, 0), closest_node_to_start=(0, 0),
                 min_aisle_position=0, max_aisle_position=3, distance_matrix=distances,
-                predecessor_matrix=None, picker=[])),
+                predecessor_matrix=None)),
     }.get(assignment, dict(distance_matrix=distances, start_node=(0, 0)))
     return assignment(storage, **options)
 

@@ -84,17 +84,17 @@ def plot_picker_gantt(assignments, use_datetime=False, tz=timezone.utc, figsize=
     """
     Visualize batch assignments per picker as a Gantt chart.
     - assignments: list of dicts (output from schedule_routing_batches) or a DataFrame
-                   required keys/cols: picker_id, batch_idx, start_time, end_time
+                   required keys/cols: resource_id, batch_idx, start_time, end_time
     - use_datetime: if True, convert epoch seconds to datetimes for the x-axis
     - tz: timezone for datetime display when use_datetime=True
     """
     df = pd.DataFrame(assignments) if not isinstance(assignments, pd.DataFrame) else assignments.copy()
 
-    df = df.sort_values(["picker_id", "start_time", "batch_idx"]).reset_index(drop=True)
+    df = df.sort_values(["resource_id", "start_time", "batch_idx"]).reset_index(drop=True)
 
     x_start = df["start_time"].min()
     x_end = df["end_time"].max()
-    pickers = sorted(df["picker_id"].unique())
+    pickers = sorted(df["resource_id"].unique())
     picker_to_y = {pid: i for i, pid in enumerate(pickers)}
 
     if use_datetime:
@@ -110,7 +110,7 @@ def plot_picker_gantt(assignments, use_datetime=False, tz=timezone.utc, figsize=
 
     height = 0.8  # lane height
     for _, row in df.iterrows():
-        y = picker_to_y[row["picker_id"]]
+        y = picker_to_y[row["resource_id"]]
         start = row["_x_start"]
         end = row["_x_end"]
         width = end - start
@@ -135,7 +135,7 @@ def plot_gantt(
         jobs: list[ScheduledJob],
         *,
         ax: Axes | None = None,
-        row_key: Callable[[Any], Any] = lambda j: j.picker_id,
+        row_key: Callable[[Any], Any] = lambda j: j.resource_id,
         color_key: Callable[[Any], str] | None = None,
         row_label: Callable[[Any], str] = str,
         time_scale: float = 1.0,
@@ -156,7 +156,7 @@ def plot_gantt(
     ax : matplotlib Axes, optional
         Axes to draw on. Created if None.
     row_key : callable
-        Maps a job to its row identifier. Default: picker_id.
+        Maps a job to its row identifier. Default: resource_id.
     color_key : callable, optional
         Maps a job to a matplotlib color. Default: red if tardiness > 0 else green.
     row_label : callable

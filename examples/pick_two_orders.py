@@ -72,9 +72,9 @@ def main() -> dict:
         for pick in order.pick_positions:
             print(f"order {order.order_id}: {pick.amount} {pick.article_name} at {pick.pick_node}")
     # [picker]
-    cart = PickCart(n_dimension=1, dimensions=[DimensionType.ITEMS], capacities=[6],
+    cart = PickCart(dimensions=[DimensionType.ITEMS], capacities=[6],
                     n_boxes=2, box_can_mix_orders=False)
-    picker = Resource(id=0, speed=1, time_per_pick=5, tour_setup_time=10, pick_cart=cart)
+    picker = Resource(resource_id=0, speed=1, time_per_pick=5, tour_setup_time=10, pick_cart=cart)
     resources = Resources(ResourceType.HUMAN, [picker])
     # [batching]
     articles = Articles(ArticleType.STANDARD, [Article(shirt), Article(mug)])
@@ -89,7 +89,7 @@ def main() -> dict:
         min_aisle_position=network.min_aisle_position, max_aisle_position=network.max_aisle_position,
         distance_matrix=network.distance_matrix, predecessor_matrix=network.predecessor_matrix,
         node_to_idx={node: i for i, node in enumerate(nodes)}, idx_to_node=dict(enumerate(nodes)),
-        picker=resources.resources, gen_tour=True, gen_item_sequence=True,
+        gen_tour=True, gen_item_sequence=True,
     )
     batch = batches[0]
     route = router.solve(batch.pick_positions).route
@@ -97,11 +97,11 @@ def main() -> dict:
 
     print(f"{route.distance:g} m, picks at {route.item_sequence}")
     # [scheduling]
-    jobs = build_jobs([route], resources)
+    jobs = build_jobs([route])
     schedule = EDDScheduling(resources).solve(jobs).jobs
 
     for entry in schedule:
-        print(f"picker {entry.picker_id}: {entry.start_time:g} s to {entry.end_time:g} s, "
+        print(f"picker {entry.resource_id}: {entry.start_time:g} s to {entry.end_time:g} s, "
               f"on time: {entry.is_on_time}")
     # [check]
     domain = BaseWarehouseDomain(
