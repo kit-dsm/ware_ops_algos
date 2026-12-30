@@ -35,4 +35,5 @@ so it runs only before a release and not for every pull request.
 1. Set the version in `pyproject.toml`, `uv.lock`, `CITATION.cff` and `docs/source/conf.py`, and the date in `CITATION.cff`.
 2. Replace "Unreleased" in `CHANGELOG.md` by the version and the date.
 3. Merge this into `main` and set the tag `vX.Y.Z`.
-4. Create the release on GitHub with the text from `CHANGELOG.md`.
+4. Create the release on GitHub with the text from `CHANGELOG.md`. This starts the
+   [benchmark](https://github.com/kit-dsm/ware_pipes_cosy/actions/workflows/benchmark.yaml) with the new version.

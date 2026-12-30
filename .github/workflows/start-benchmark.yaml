@@ -1,0 +1,22 @@
+name: start-benchmark
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the benchmark in ware_pipes_cosy
+        env:
+          GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+          VERSION: ${{ github.event.release.tag_name }}
+        run: |
+          gh api \
+            --method POST \
+            repos/kit-dsm/ware_pipes_cosy/dispatches \
+            -f event_type=algos-released \
+            -f "client_payload[version]=$VERSION"
