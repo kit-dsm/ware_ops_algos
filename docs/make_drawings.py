@@ -13,11 +13,13 @@ from ware_ops_algos.algorithms import (
     OrderNrFifoBatching, PickPosition, RatliffRosenthalRouting, ReturnRouting, SShapeRouting,
     WarehouseOrder,
 )
+from ware_ops_algos.algorithms.algorithm_cards import load_packaged_algo_cards
 from ware_ops_algos.algorithms.routing.routing import UShapeRouting
 from ware_ops_algos.domain_models import Article, Articles, ArticleType, DimensionType, Location, PickCart
 
 WAREHOUSE = example()
 AISLES, LOCATIONS = WAREHOUSE.layout.graph_data.n_aisles, WAREHOUSE.layout.graph_data.n_pick_locations
+LAYOUTS = {"conventional": "parallel aisles", "any": "any"}  # type in the algorithm card
 TOUR = dict(gen_tour=True, gen_item_sequence=True)
 
 # Name of the drawing: title, router, short description
@@ -54,12 +56,17 @@ def routing(name):
 
 def routing_table():
     lines = [".. list-table::", "   :header-rows: 1", "", "   * - Router", "     - Description",
-             "     - Lanes per aisle", "     - Distance in the example"]
-    for name, (title, _, description) in ROUTERS.items():
+             "     - Layout", "     - Blocks", "     - Lanes per aisle", "     - Distance in the example"]
+    cards = {card.implementation["class_name"]: card.requirements["layout"] for card in load_packaged_algo_cards()}
+    for name, (title, router, description) in ROUTERS.items():
+        layout = cards[router.__name__]
+        constraints = layout.get("constraints", {})
+        blocks, lanes = (constraints.get(feature, {}).get("equals", "any")
+                         for feature in ("n_blocks", "lanes_per_aisle"))
         u_shape = name == "u_shape"
         distance = "other warehouse" if u_shape else f"{tour(name)[1].distance:g}"
-        lines += [f"   * - `{title}`_", f"     - {description}", f"     - {2 if u_shape else 1}",
-                  f"     - {distance}"]
+        lines += [f"   * - `{title}`_", f"     - {description}", f"     - {LAYOUTS[layout['type'][0]]}",
+                  f"     - {blocks}", f"     - {lanes}", f"     - {distance}"]
     return "\n".join(lines) + "\n"
 
 

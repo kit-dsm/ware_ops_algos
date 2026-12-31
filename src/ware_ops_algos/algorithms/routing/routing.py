@@ -185,8 +185,7 @@ class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
 class HeuristicRouting(Routing, ABC):
     """Base class of the routing heuristics.
 
-    The heuristics assume parallel aisles between a front cross aisle at `min_aisle_position` and a rear
-    cross aisle at `max_aisle_position`. The picker reaches the storage locations on both sides of an
+    The heuristics assume parallel aisles between a front and a rear cross aisle. The picker reaches the storage locations on both sides of an
     aisle and can turn around at any position. With several blocks, an aisle is treated as one long aisle
     from front to rear. Except for nearest neighbor, the heuristics use the cross aisles in the middle only
     on the path from the last pick to the end point, and they do not consider one-way aisles, which can
@@ -675,7 +674,7 @@ class UShapeRouting(HeuristicRouting):
         rails = self._rail_x_values()
 
         if len(rails) % 2 != 0:
-            raise ValueError(f"Expected an even number of rails, got {len(rails)}: {rails}")
+            raise ValueError(f"UShapeRouting needs two lanes per aisle, but the layout has {len(rails)} lanes in total")
 
         return [
             (rails[i], rails[i + 1])  # left_x, right_x
@@ -1013,7 +1012,7 @@ class RatliffRosenthalRouting(Routing):
     """Determines a shortest tour by dynamic programming. The aisles are considered from left to right. After
     each aisle, only the shortest of all partial tours that can be completed in the same way is kept.
 
-    The method requires a warehouse with one block. The aisles are numbered from 1 to `n_aisles` and the
+    The method requires a warehouse with one block and one lane per aisle. The aisles are numbered from 1 to `n_aisles` and the
     storage locations of each aisle from 1 to `n_pick_locations`. Adjacent aisles have the same distance
     everywhere, as do adjacent storage locations. The length of the tour is calculated from these
     distances and not from the graph. The start and the end are each connected to one node, at the front of
@@ -1032,6 +1031,9 @@ class RatliffRosenthalRouting(Routing):
                            "dist_bottom_to_pick_location", "dist_top_to_pick_location")
         if parameters.n_blocks != 1:
             raise ValueError(f"{type(self).__name__} needs one block, but the layout has {parameters.n_blocks}")
+        if parameters.lanes_per_aisle != 1:
+            raise ValueError(f"{type(self).__name__} needs one lane per aisle, but the layout has "
+                             f"{parameters.lanes_per_aisle}")
         if parameters.dist_bottom_to_pick_location != parameters.dist_top_to_pick_location:
             raise ValueError(f"{type(self).__name__} needs the same distance to the front and to the rear cross aisle, "
                              f"not {parameters.dist_bottom_to_pick_location} and "

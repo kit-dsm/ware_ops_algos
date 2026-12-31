@@ -71,23 +71,8 @@ connected to one node or to several, and the picker walks directly to the first 
 both from the layout, but they can also be given to the router if its tours start or end somewhere else.
 
 In a warehouse with parallel aisles, the nodes of an aisle have the same ``x``, the aisles are numbered from left
-to right, and ``y`` increases from front to rear. The routers differ in the layouts that they can be used for.
-
-.. list-table::
-   :header-rows: 1
-
-   * - Router
-     - Required layout
-   * - Nearest neighbor, traveling salesman problem
-     - Any layout
-   * - S-shape, Return, Midpoint, Largest gap
-     - Parallel aisles
-   * - U-shape
-     - Parallel aisles with two lanes each
-   * - Ratliff/Rosenthal
-     - Parallel aisles in one block
-
-The other conditions of a router are part of its description in :doc:`routing`.
+to right, and ``y`` increases from front to rear. :doc:`routing` shows which router can be used for
+which layout.
 
 A layout with ``LayoutType.CONVENTIONAL`` is checked when it is created. An error names the problem if
 
