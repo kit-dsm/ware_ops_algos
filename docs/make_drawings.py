@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 from io import StringIO
 
+import class_drawings
 import pick_two_orders
 import warehouse_drawings
 from drawings import PICK, figure, panel
@@ -99,4 +100,6 @@ def write(folder):
         example = pick_two_orders.main()
     for name, drawing in warehouse_drawings.DRAWINGS.items():
         (folder / f"warehouse_{name}.svg").write_text(drawing(example), encoding="utf-8")
+    for name, drawing in class_drawings.DRAWINGS.items():
+        (folder / f"classes_{name}.svg").write_text(drawing(), encoding="utf-8")
     (folder / "routing_table.rst").write_text(routing_table(), encoding="utf-8")
