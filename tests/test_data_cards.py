@@ -104,10 +104,10 @@ def test_only_edd_needs_due_dates():
 
 
 @pytest.mark.parametrize("problem_class", TAXONOMY)
-def test_the_combined_subproblems_belong_to_their_problem_classes(problem_class):
-    """Item assignment with routing creates one tour per order, so it is not used if orders are batched."""
+def test_scattered_storage_allows_the_combined_item_assignment_and_routing(problem_class):
+    """It creates one tour per order, like SingleOrderBatching, and these tours can be scheduled."""
     card = load_and_flatten_data_card(CARD)
     card.problem_class, card.storage["type"] = problem_class, "scattered"
     names = {one.algo_name for one in DomainAlgoMapper(TAXONOMY).filter(load_packaged_algo_cards(), card)}
-    assert ("RatliffRosenthalNF" in names) == (problem_class == "PRP")
+    assert "RatliffRosenthalNF" in names
     assert ("CombinedBatchingRoutingAssigning" in names) == (problem_class != "PRP")

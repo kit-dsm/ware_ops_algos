@@ -67,7 +67,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   `LayoutParams` in a data card is now `LayoutParameters`. `dist_aisle_location` is replaced by
   `dist_front_to_pick_location` and `dist_rear_to_pick_location`.
 - The problem classes have the names of the paper: `SPRP` and `SPRP-SS` are now `PRP`, and `OBSRP` is `OBRSP`. `OBRSP`
-  also contains `batching_routing`. `item_assignment_routing` is a new subproblem of `PRP` for `RatliffRosenthalNF`.
+  also contains `batching_routing`. `item_assignment_routing` is a new subproblem for `RatliffRosenthalNF`.
 - The scheduling cards ask for `tour_setup_time`, and those of SPT and LPT do not ask for `due_date`. The cards of
   `MinMaxIA`, `MinMinIA` and `SinglePosIA` ask only for the distances, so they can be selected for several blocks.
 - `DimensionType.ORDERLINES` has the value `orderlines`, as in the data cards.
