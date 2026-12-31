@@ -18,7 +18,7 @@ def generate_parallel_aisles(parameters: LayoutParameters) -> nx.Graph:
 
     The start and the end of the tours are not included. They are connected with `graph.add_edge(...)`.
     """
-    needed = ["n_pick_locations", "dist_bottom_to_pick_location", "dist_top_to_pick_location"]
+    needed = ["n_pick_locations", "dist_front_to_pick_location", "dist_rear_to_pick_location"]
     if parameters.n_aisles > 1:
         needed.append("dist_aisle")
     if parameters.n_pick_locations != 1:
@@ -41,8 +41,8 @@ def generate_parallel_aisles(parameters: LayoutParameters) -> nx.Graph:
     graph.add_nodes_from((a, y) for y in cross_aisles for a in aisles)
     for a in aisles:
         for front, rear in pairwise(cross_aisles):
-            graph.add_edge((a, front), (a, front + 1), weight=parameters.dist_bottom_to_pick_location)
-            graph.add_edge((a, front + n), (a, rear), weight=parameters.dist_top_to_pick_location)
+            graph.add_edge((a, front), (a, front + 1), weight=parameters.dist_front_to_pick_location)
+            graph.add_edge((a, front + n), (a, rear), weight=parameters.dist_rear_to_pick_location)
             for y in range(front + 1, front + n):
                 graph.add_edge((a, y), (a, y + 1), weight=parameters.dist_pick_locations)
     for y in cross_aisles:

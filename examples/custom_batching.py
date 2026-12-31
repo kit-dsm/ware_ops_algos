@@ -15,15 +15,15 @@ class LargestOrderFirstBatching(PriorityBatching):
 
 def main() -> None:
     domain = build_domain()
-    resolved_orders = GreedyItemAssignment(domain.storage).solve(
+    warehouse_orders = GreedyItemAssignment(domain.storage).solve(
         domain.orders.orders
-    ).resolved_orders
+    ).warehouse_orders
 
     batching = LargestOrderFirstBatching(
         pick_cart=domain.resources.pick_cart,
         articles=domain.articles,
     )
-    solution = batching.solve(resolved_orders)
+    solution = batching.solve(warehouse_orders)
 
     for batch in solution.batches:
         order_ids = [order.order_id for order in batch.orders]

@@ -19,15 +19,15 @@ def batch_load(batch, articles):
 
 def main() -> None:
     domain = build_domain()
-    resolved_orders = GreedyItemAssignment(domain.storage).solve(
+    warehouse_orders = GreedyItemAssignment(domain.storage).solve(
         domain.orders.orders
-    ).resolved_orders
+    ).warehouse_orders
 
     batching = OrderNrFifoBatching(
         pick_cart=domain.resources.pick_cart,
         articles=domain.articles,
     )
-    solution = batching.solve(resolved_orders)
+    solution = batching.solve(warehouse_orders)
 
     assert all(batching.capacity_checker.orders_fit(batch.orders) for batch in solution.batches)
 

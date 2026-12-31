@@ -4,7 +4,7 @@ import pytest
 
 from ware_ops_algos.algorithms import (
     ClarkAndWrightBatching, ClosestToDepotSeed, DueDateBatching, FifoBatching, LocalSearchBatching,
-    MinDistanceSimilarity, NearestNeighbourhoodRouting, OrderNrFifoBatching, PickPosition,
+    MinDistanceSimilarity, NearestNeighborRouting, OrderNrFifoBatching, PickPosition,
     RandomBatching, SeedBatching, SwapNeighborhood, WarehouseOrder,
 )
 from ware_ops_algos.domain_models import (
@@ -16,7 +16,7 @@ DISTANCES = pd.DataFrame([[abs(a[0] - b[0]) + abs(a[1] - b[1]) for b in NODES] f
 DISTANCES.index = DISTANCES.columns = pd.Index(NODES, tupleize_cols=False)
 GRAPH = nx.Graph()
 GRAPH.add_nodes_from(NODES)
-ROUTING = dict(routing_class=NearestNeighbourhoodRouting, layout=LayoutData(
+ROUTING = dict(routing_class=NearestNeighborRouting, layout=LayoutData(
     LayoutType.UNCONVENTIONAL, LayoutNetwork(GRAPH, (0, 0), (0, 0), DISTANCES)))
 OPTIONS = {
     ClarkAndWrightBatching: ROUTING,

@@ -13,7 +13,7 @@ def _storage():
 
 
 def _pick(article_id, location, amount):
-    return PickPosition(order_number=1, article_id=article_id, location=location, amount=amount)
+    return PickPosition(order_id=1, article_id=article_id, location=location, amount=amount)
 
 
 def test_take_lowers_only_the_stock_of_the_copy():

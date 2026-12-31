@@ -17,33 +17,24 @@ class OrderPosition:
     """One line of an order.
 
     Attributes:
-        order_number: The `order_id` of the order.
+        order_id: Identifier of the order.
         article_id: Identifier of the requested article.
         amount: Number of requested items.
         article_name: Name for display. It is not used by the algorithms.
     """
-    order_number: int
+    order_id: int
     article_id: int
     amount: int
     article_name: Optional[str] = None
 
     @staticmethod
-    def from_dict(order_number: int, data: dict) -> "OrderPosition":
+    def from_dict(order_id: int, data: dict) -> "OrderPosition":
         return OrderPosition(
-            order_number=order_number,
+            order_id=order_id,
             article_id=data["article_id"],
             article_name=data.get("article_name"),
             amount=data["amount"],
         )
-
-
-@dataclass
-class ResolvedOrderPosition:
-    position: OrderPosition
-    pick_node: tuple[int, int]
-    fulfilled: Optional[int] = None  # TODO: ambiguous, rename
-    # dynamic info
-    picked: Optional[bool] = None
 
 
 @dataclass
@@ -64,16 +55,15 @@ class Order:
     due_date: Optional[datetime.datetime | float] = None
     order_date: Optional[datetime.datetime | float] = None
     order_positions: list[OrderPosition] = field(default_factory=list)
-    parent_order_id: Optional[str] = None
 
     @staticmethod
-    def from_dict(order_number: int, data: dict) -> "Order":
+    def from_dict(order_id: int, data: dict) -> "Order":
         return Order(
-            order_id=order_number,
+            order_id=order_id,
             due_date=data.get("due_date") or None,
             order_date=data.get("order_date"),
             order_positions=[
-                OrderPosition.from_dict(order_number, pos) for pos in data.get("order_positions", [])
+                OrderPosition.from_dict(order_id, pos) for pos in data.get("order_positions", [])
             ]
         )
 
@@ -88,7 +78,7 @@ class OrdersDomain(BaseDomainObject):
         features["n_orders"] = len(self.orders)
 
         if self.orders:
-            features["order_number"] = any(o.order_id is not None for o in self.orders)
+            features["order_id"] = any(o.order_id is not None for o in self.orders)
             features["due_date"] = any(o.due_date is not None for o in self.orders)
             features["order_date"] = any(o.order_date is not None for o in self.orders)
             features["article_id"] = any(o.order_positions[0].article_id is not None for o in self.orders)

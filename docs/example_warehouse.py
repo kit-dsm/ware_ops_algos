@@ -22,7 +22,7 @@ class Warehouse:
         start = (start_aisle, -1)
         parameters = LayoutParameters(
             n_aisles=n_aisles, n_pick_locations=n_locations, dist_aisle=dist_aisle,
-            dist_pick_locations=dist_pick_locations, dist_bottom_to_pick_location=1, dist_top_to_pick_location=1)
+            dist_pick_locations=dist_pick_locations, dist_front_to_pick_location=1, dist_rear_to_pick_location=1)
         # The order of the nodes decides how distances are rounded. The recorded results depend on it.
         graph = nx.Graph()
         graph.add_nodes_from([start, (start_aisle, 0)])
@@ -43,7 +43,7 @@ class Warehouse:
 
 def batch_at(nodes):
     """A batch with one order that has one pick at each node."""
-    picks = tuple(PickPosition(order_number=1, article_id=i, location=Location(node), amount=1)
+    picks = tuple(PickPosition(order_id=1, article_id=i, location=Location(node), amount=1)
                   for i, node in enumerate(nodes))
     return BatchObject(batch_id=0, orders=[WarehouseOrder(1, pick_positions=picks)])
 

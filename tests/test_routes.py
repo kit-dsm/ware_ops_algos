@@ -8,9 +8,9 @@ from example_warehouse import START, Warehouse, batch_at
 from test_solution_check import _domain
 
 from ware_ops_algos.algorithms import (
-    BatchObject, ExactCombinedBatchingRouting, ExactTSPRoutingDistance, GreedyItemAssignment,
-    LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting, NodeType, OrderNrFifoBatching,
-    PickListRouting, RatliffRosenthalRouting, RatliffRosenthalScatteredRouting, ReturnRouting, Route,
+    BatchObject, CombinedBatchingRouting, ExactTSPRoutingDistance, GreedyItemAssignment,
+    LargestGapRouting, MidpointRouting, NearestNeighborRouting, NodeType, OrderNrFifoBatching,
+    RatliffRosenthalRouting, RatliffRosenthalRoutingNF, ReturnRouting, Route,
     RouteNode, RoutingSolution, SPTScheduling, SShapeRouting, UShapeRouting, check_solution,
 )
 from ware_ops_algos.algorithms.scheduling.scheduling import build_jobs
@@ -20,8 +20,8 @@ from ware_ops_algos.domain_models import (
 
 FULL = dict(gen_tour=True, gen_item_sequence=True)
 ROUTERS = [
-    SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighbourhoodRouting,
-    UShapeRouting, PickListRouting, ExactTSPRoutingDistance, RatliffRosenthalRouting,
+    SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighborRouting,
+    UShapeRouting, ExactTSPRoutingDistance, RatliffRosenthalRouting,
 ]
 BATCHES = [
     [(1, 2), (2, 1), (2, 3), (3, 4), (4, 2)],
@@ -96,7 +96,7 @@ def test_orders_with_several_storage_locations_take_what_is_left():
     orders = [Order(order_id, due_date=due, order_date=5, order_positions=[OrderPosition(order_id, 1, 2)])
               for order_id, due in ((7, 100), (3, 50))]
     domain = _domain(warehouse, [Article(1)], stock, orders, [Resource(0)])
-    router = RatliffRosenthalScatteredRouting(warehouse.layout, domain.storage)
+    router = RatliffRosenthalRoutingNF(warehouse.layout, domain.storage)
     for _ in range(2):  # the second run finds the same stock
         solution = router.solve_orders(orders)
         found = [order for route in solution.routes for order in route.batch.orders]
@@ -136,7 +136,7 @@ def _check_schedule(domain, solution):
 
 def test_separate_steps_keep_batches_and_picks():
     warehouse, cart, domain = _three_orders()
-    assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).resolved_orders
+    assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).warehouse_orders
     batches = OrderNrFifoBatching(cart, domain.articles).solve(assigned).batches
     solution = SShapeRouting(warehouse.layout, **FULL).solve_batches(batches)
     assert [route.batch for route in solution.routes] == batches
@@ -145,8 +145,8 @@ def test_separate_steps_keep_batches_and_picks():
 
 def test_batching_and_routing_together_keep_the_picks_and_return_the_nodes():
     warehouse, cart, domain = _three_orders()
-    assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).resolved_orders
-    solution = ExactCombinedBatchingRouting(warehouse.layout, cart, time_limit=60, **FULL).solve(assigned)
+    assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).warehouse_orders
+    solution = CombinedBatchingRouting(warehouse.layout, cart, time_limit=60, **FULL).solve(assigned)
     assert len(solution.routes) == 2 and solution.execution_times == []
     for route in solution.routes:
         assert (route.path[0], route.path[-1]) == (START, START)
@@ -157,7 +157,7 @@ def test_batching_and_routing_together_keep_the_picks_and_return_the_nodes():
 
 def test_item_assignment_and_routing_together_keep_the_orders():
     warehouse, _, domain = _three_orders()
-    router = RatliffRosenthalScatteredRouting(warehouse.layout, domain.storage)
+    router = RatliffRosenthalRoutingNF(warehouse.layout, domain.storage)
     solution = router.solve_orders(domain.orders.orders)
     picks = _picks(order for route in solution.routes for order in route.batch.orders)
     assert _picks(_check_schedule(domain, solution)) == picks
@@ -170,7 +170,7 @@ def test_item_assignment_and_routing_together_keep_the_orders():
 
 def test_a_batch_id_is_used_only_once():
     warehouse, cart, domain = _three_orders()
-    assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).resolved_orders
+    assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).warehouse_orders
     batches = [BatchObject(4, [order]) for order in assigned]
     solution = SShapeRouting(warehouse.layout).solve_batches(batches)
     assert isinstance(solution, RoutingSolution)
@@ -189,7 +189,7 @@ def test_methods_that_need_no_batches_name_the_right_method():
     warehouse, cart, domain = _three_orders()
     batches = [batch_at([(1, 2)])]
     with pytest.raises(TypeError, match=r"creates the batches itself, use solve\(orders\)"):
-        ExactCombinedBatchingRouting(warehouse.layout, cart).solve_batches(batches)
-    router = RatliffRosenthalScatteredRouting(warehouse.layout, domain.storage)
+        CombinedBatchingRouting(warehouse.layout, cart).solve_batches(batches)
+    router = RatliffRosenthalRoutingNF(warehouse.layout, domain.storage)
     with pytest.raises(TypeError, match=r"selects the storage locations itself, use solve_orders\(orders\)"):
         router.solve_batches(batches)

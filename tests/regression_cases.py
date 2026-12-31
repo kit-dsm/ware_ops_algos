@@ -18,9 +18,9 @@ from ware_ops_algos.algorithms import (
     ERDScheduling, FewestPositionsSeed, FifoBatching, FIFOScheduling, GreedyItemAssignment,
     LargestGapRouting, LocalSearchBatching, LPTScheduling, MDDScheduling, MidpointRouting,
     MinDistanceSimilarity, MinMaxItemAssignment, MinMinItemAssignment, MostPositionsSeed, MSScheduling,
-    NearestNeighborItemAssignment, NearestNeighbourhoodRouting, OrderNrFifoBatching, PickListRouting,
+    NearestNeighborItemAssignment, NearestNeighborRouting, OrderNrFifoBatching,
     RandomBatching, RandomSeed, RatliffRosenthalRouting, ReturnRouting, SeedBatching,
-    SharedArticlesSimilarity, SinglePositionItemAssignment, SPTScheduling, SShapeRouting, UShapeRouting,
+    SharedArticlesSimilarity, SinglePosItemAssignment, SPTScheduling, SShapeRouting, UShapeRouting,
     check_solution,
 )
 from ware_ops_algos.algorithms.batching.moves import ShiftNeighborhood, SwapNeighborhood
@@ -80,12 +80,12 @@ def _renumbered(warehouse, aisles, locations):
     def move(node):
         return node[0] + aisles, node[1] + locations
 
-    network, parameters = warehouse.layout.layout_network, warehouse.layout.graph_data
+    network, parameters = warehouse.layout.layout_network, warehouse.layout.layout_parameters
     warehouse.layout = LayoutData(
         LayoutType.CONVENTIONAL,
         LayoutNetwork(nx.relabel_nodes(network.graph, move), move(network.start_node), move(network.end_node)),
-        replace(parameters, min_aisle_position=parameters.cross_aisles[0] + locations,
-                max_aisle_position=parameters.cross_aisles[1] + locations))
+        replace(parameters, front_cross_aisle=parameters.cross_aisles[0] + locations,
+                rear_cross_aisle=parameters.cross_aisles[1] + locations))
     warehouse.locations = list(map(move, warehouse.locations))
     return warehouse
 
@@ -124,8 +124,8 @@ def _inner(router, case):
 def _assignment(algorithm, case):
     network = case.warehouse.layout.layout_network
     options = dict(distance_matrix=network.distance_matrix, start_node=network.start_node)
-    if algorithm is SinglePositionItemAssignment:
-        options = _inner(NearestNeighbourhoodRouting, case)
+    if algorithm is SinglePosItemAssignment:
+        options = _inner(NearestNeighborRouting, case)
     return algorithm(case.domain.storage, **({} if algorithm is GreedyItemAssignment else options))
 
 
@@ -168,14 +168,14 @@ BASE = {"item assignment": "GreedyItemAssignment", "batching": "OrderNrFifoBatch
         "routing": "SShapeRouting", "scheduling": "FIFOScheduling"}
 ALGORITHMS = {
     "item assignment": _named(
-        _assignment, GreedyItemAssignment, NearestNeighborItemAssignment, SinglePositionItemAssignment,
+        _assignment, GreedyItemAssignment, NearestNeighborItemAssignment, SinglePosItemAssignment,
         MinMaxItemAssignment, MinMinItemAssignment),
     "batching": {
         **_named(_batching, OrderNrFifoBatching, FifoBatching, DueDateBatching, RandomBatching),
-        "ClarkAndWright NearestNeighbour": partial(_savings, NearestNeighbourhoodRouting),
+        "ClarkAndWright NearestNeighbour": partial(_savings, NearestNeighborRouting),
         "ClarkAndWright RatliffRosenthal": partial(_savings, RatliffRosenthalRouting),
         "ClarkAndWright SShape": partial(_savings, SShapeRouting),
-        "LocalSearch NearestNeighbour Fifo": partial(_local_search, NearestNeighbourhoodRouting, FifoBatching),
+        "LocalSearch NearestNeighbour Fifo": partial(_local_search, NearestNeighborRouting, FifoBatching),
         "LocalSearch RatliffRosenthal Fifo": partial(_local_search, RatliffRosenthalRouting, FifoBatching),
         "LocalSearch SShape Fifo": partial(_local_search, SShapeRouting, FifoBatching),
         "LocalSearch SShape DueDate": partial(_local_search, SShapeRouting, DueDateBatching),
@@ -187,7 +187,7 @@ ALGORITHMS = {
     },
     "routing": _named(
         _router, SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting,
-        NearestNeighbourhoodRouting, UShapeRouting, PickListRouting, RatliffRosenthalRouting),
+        NearestNeighborRouting, UShapeRouting, RatliffRosenthalRouting),
     "scheduling": _named(
         _scheduler, FIFOScheduling, SPTScheduling, LPTScheduling, EDDScheduling, ERDScheduling,
         MSScheduling, MDDScheduling, EDDThenSPTScheduling),
@@ -197,14 +197,14 @@ ALGORITHMS = {
 def _fits(algorithm, case):
     if "RatliffRosenthal" in algorithm:
         return case.numbered_from_1
-    return algorithm != "UShapeRouting" or case.warehouse.layout.graph_data.n_aisles % 2 == 0
+    return algorithm != "UShapeRouting" or case.warehouse.layout.layout_parameters.n_aisles % 2 == 0
 
 
 def _solve(case, chain):
     """Returns the values of the results file and what is wrong with the solution, if anything is."""
     assignment, batching, router, scheduler = (
         ALGORITHMS[step][algorithm](case) for step, algorithm in chain.items())
-    orders = assignment.solve(case.domain.orders.orders).resolved_orders
+    orders = assignment.solve(case.domain.orders.orders).warehouse_orders
     batches = batching.solve(orders).batches
     routes = router.solve_batches(batches).routes
     jobs = scheduler.solve(build_jobs(routes)).jobs

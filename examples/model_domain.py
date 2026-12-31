@@ -31,8 +31,8 @@ def build_domain() -> BaseWarehouseDomain:
         n_aisles=2,
         n_pick_locations=4,
         n_blocks=1,
-        dist_top_to_pick_location=1,
-        dist_bottom_to_pick_location=1,
+        dist_rear_to_pick_location=1,
+        dist_front_to_pick_location=1,
         dist_pick_locations=1,
         dist_aisle=2,
     )
@@ -43,7 +43,7 @@ def build_domain() -> BaseWarehouseDomain:
     layout = LayoutData(
         tpe=LayoutType.CONVENTIONAL,
         layout_network=layout_network,
-        graph_data=layout_parameters,
+        layout_parameters=layout_parameters,
     )
 
     articles = Articles(
@@ -81,7 +81,7 @@ def build_domain() -> BaseWarehouseDomain:
                 due_date=100.0,
                 order_positions=[
                     OrderPosition(
-                        order_number=order_id,
+                        order_id=order_id,
                         article_id=article_id,
                         amount=amount,
                     )
@@ -129,7 +129,7 @@ def main() -> None:
     domain = build_domain()
     cart = domain.resources.pick_cart
 
-    print(f"Layout: {domain.layout.graph_data.n_aisles} aisles")
+    print(f"Layout: {domain.layout.layout_parameters.n_aisles} aisles")
     print(f"Articles: {len(domain.articles.articles)}")
     print(f"Orders: {len(domain.orders.orders)}")
     print(

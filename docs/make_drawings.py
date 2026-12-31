@@ -9,7 +9,7 @@ from drawings import PICK, figure, panel
 from example_warehouse import PICKS, example
 
 from ware_ops_algos.algorithms import (
-    ClarkAndWrightBatching, LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting,
+    ClarkAndWrightBatching, LargestGapRouting, MidpointRouting, NearestNeighborRouting,
     OrderNrFifoBatching, PickPosition, RatliffRosenthalRouting, ReturnRouting, SShapeRouting,
     WarehouseOrder,
 )
@@ -18,7 +18,7 @@ from ware_ops_algos.algorithms.routing.routing import UShapeRouting
 from ware_ops_algos.domain_models import Article, Articles, ArticleType, DimensionType, Location, PickCart
 
 WAREHOUSE = example()
-AISLES, LOCATIONS = WAREHOUSE.layout.graph_data.n_aisles, WAREHOUSE.layout.graph_data.n_pick_locations
+AISLES, LOCATIONS = WAREHOUSE.layout.layout_parameters.n_aisles, WAREHOUSE.layout.layout_parameters.n_pick_locations
 LAYOUTS = {"conventional": "parallel aisles", "any": "any"}  # type in the algorithm card
 TOUR = dict(gen_tour=True, gen_item_sequence=True)
 
@@ -29,7 +29,7 @@ ROUTERS = {
     "midpoint": ("Midpoint", MidpointRouting,
                  "The front half is collected from the front, the rear half from the rear"),
     "largest_gap": ("Largest gap", LargestGapRouting, "The largest gap of an aisle is not traversed"),
-    "nearest_neighbor": ("Nearest neighbor", NearestNeighbourhoodRouting,
+    "nearest_neighbor": ("Nearest neighbor", NearestNeighborRouting,
                          "The nearest remaining pick is visited next"),
     "u_shape": ("U-shape", UShapeRouting, "The right lane is followed to the rear, the left lane back"),
     "ratliff_rosenthal": ("Ratliff/Rosenthal", RatliffRosenthalRouting,

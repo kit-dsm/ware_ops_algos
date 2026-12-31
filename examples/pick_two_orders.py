@@ -18,7 +18,7 @@ def main() -> dict:
     parameters = LayoutParameters(
         n_aisles=4, n_pick_locations=4, n_blocks=1,
         dist_aisle=1, dist_pick_locations=1,
-        dist_bottom_to_pick_location=1, dist_top_to_pick_location=1,
+        dist_front_to_pick_location=1, dist_rear_to_pick_location=1,
     )
     # [graph]
     graph = generate_parallel_aisles(parameters)
@@ -50,7 +50,7 @@ def main() -> dict:
         ]),
     ]
     # [assignment]
-    warehouse_orders = GreedyItemAssignment(storage).solve(orders).resolved_orders
+    warehouse_orders = GreedyItemAssignment(storage).solve(orders).warehouse_orders
 
     for order in warehouse_orders:
         for pick in order.pick_positions:

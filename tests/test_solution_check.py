@@ -13,9 +13,9 @@ from ware_ops_algos.algorithms import (
     EDDThenSPTScheduling, ERDScheduling, FifoBatching, FIFOScheduling, GreedyItemAssignment,
     LargestGapRouting, LocalSearchBatching, LPTScheduling, MDDScheduling, MidpointRouting,
     MinDistanceSimilarity, MinMaxItemAssignment, MinMinItemAssignment, MSScheduling,
-    NearestNeighborItemAssignment, NearestNeighbourhoodRouting, NodeType, OrderNrFifoBatching,
+    NearestNeighborItemAssignment, NearestNeighborRouting, NodeType, OrderNrFifoBatching,
     RandomBatching, RatliffRosenthalRouting, ReturnRouting, RouteNode, SeedBatching,
-    SinglePositionItemAssignment, SPTScheduling, SShapeRouting, check_solution,
+    SinglePosItemAssignment, SPTScheduling, SShapeRouting, check_solution,
 )
 from ware_ops_algos.algorithms.batching.moves import ShiftNeighborhood, SwapNeighborhood
 from ware_ops_algos.algorithms.scheduling.scheduling import build_jobs
@@ -24,12 +24,12 @@ from ware_ops_algos.domain_models import (
     Resources, ResourceType, Stock, StorageLocations, StorageType,
 )
 
-ASSIGNMENTS = [GreedyItemAssignment, NearestNeighborItemAssignment, SinglePositionItemAssignment,
+ASSIGNMENTS = [GreedyItemAssignment, NearestNeighborItemAssignment, SinglePosItemAssignment,
                MinMaxItemAssignment, MinMinItemAssignment]
 BATCHINGS = [OrderNrFifoBatching, FifoBatching, RandomBatching, DueDateBatching,
              ClarkAndWrightBatching, SeedBatching, LocalSearchBatching]
 ROUTERS = [SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting,
-           NearestNeighbourhoodRouting, RatliffRosenthalRouting]
+           NearestNeighborRouting, RatliffRosenthalRouting]
 SCHEDULERS = [SPTScheduling, LPTScheduling, EDDScheduling, ERDScheduling, FIFOScheduling,
               MSScheduling, MDDScheduling, EDDThenSPTScheduling]
 
@@ -79,12 +79,12 @@ def _random_domain(seed):
 
 def _routes(warehouse, domain, assignment, batching, router, full_route):
     matrix, cart = warehouse.matrix, domain.resources.pick_cart
-    inner = dict(routing_class=NearestNeighbourhoodRouting, layout=warehouse.layout)
+    inner = dict(routing_class=NearestNeighborRouting, layout=warehouse.layout)
     options = {
         GreedyItemAssignment: {},
-        SinglePositionItemAssignment: inner,
+        SinglePosItemAssignment: inner,
     }.get(assignment, dict(distance_matrix=matrix, start_node=START))
-    orders = assignment(domain.storage, **options).solve(domain.orders.orders).resolved_orders
+    orders = assignment(domain.storage, **options).solve(domain.orders.orders).warehouse_orders
     options = {
         ClarkAndWrightBatching: inner,
         SeedBatching: dict(seed_criterion=ClosestToDepotSeed(matrix, START),

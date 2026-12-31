@@ -10,7 +10,7 @@ from example_warehouse import START, Warehouse
 
 from ware_ops_algos.algorithms import (
     ExactTSPRouting, ExactTSPRoutingDistanceWithWeightPrecedence, LargestGapRouting,
-    MidpointRouting, NearestNeighbourhoodRouting, RatliffRosenthalRouting, ReturnRouting,
+    MidpointRouting, NearestNeighborRouting, RatliffRosenthalRouting, ReturnRouting,
     SShapeRouting,
 )
 from ware_ops_algos.domain_models import Article, LayoutData, LayoutNetwork, LayoutType
@@ -83,7 +83,7 @@ def test_midpoint_routing_walks_through_two_aisles_only_for_picks_in_the_rear_ha
     aisles = {}
     for aisle, y in nodes:
         aisles.setdefault(aisle, []).append(y)
-    rear = warehouse.layout.graph_data.cross_aisles[1]
+    rear = warehouse.layout.layout_parameters.cross_aisles[1]
     first, *between, last = sorted(aisles) if len(aisles) > 1 else (*aisles, *aisles)
     distance = 2 * warehouse.distance(START, (last, 0))
     if first == last:
@@ -138,15 +138,15 @@ def test_aisles_do_not_have_to_start_at_0(router, seed):
     def move(node):
         return node[0], node[1] + 10
 
-    network, parameters = warehouse.layout.layout_network, warehouse.layout.graph_data
+    network, parameters = warehouse.layout.layout_network, warehouse.layout.layout_parameters
     front, rear = parameters.cross_aisles
     warehouse.layout = LayoutData(
         LayoutType.CONVENTIONAL, LayoutNetwork(nx.relabel_nodes(network.graph, move), move(START), move(START)),
-        replace(parameters, min_aisle_position=front + 10, max_aisle_position=rear + 10))
+        replace(parameters, front_cross_aisle=front + 10, rear_cross_aisle=rear + 10))
     assert warehouse.route(router, map(move, nodes)).distance == pytest.approx(distance)
 
 
-HEURISTICS = [SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighbourhoodRouting]
+HEURISTICS = [SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighborRouting]
 
 
 @pytest.mark.parametrize("router", HEURISTICS)

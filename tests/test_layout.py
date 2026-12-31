@@ -11,8 +11,8 @@ from example_warehouse import Warehouse, batch_at
 from layouts import start_at_any_aisle, two_blocks
 
 from ware_ops_algos.algorithms import (
-    BatchObject, ExactCombinedBatchingRouting, ExactTSPRoutingDistance, LargestGapRouting, MidpointRouting,
-    NearestNeighbourhoodRouting, PickPosition, RatliffRosenthalRouting, RatliffRosenthalScatteredRouting,
+    BatchObject, CombinedBatchingRouting, ExactTSPRoutingDistance, LargestGapRouting, MidpointRouting,
+    NearestNeighborRouting, PickPosition, RatliffRosenthalRouting, RatliffRosenthalRoutingNF,
     ReturnRouting, SShapeRouting, UShapeRouting, WarehouseOrder, check_solution,
 )
 from ware_ops_algos.algorithms.visualization import _positions
@@ -24,8 +24,8 @@ from ware_ops_algos.domain_models import (
 )
 
 PARAMETERS = LayoutParameters(
-    n_aisles=3, n_pick_locations=4, dist_aisle=5, dist_pick_locations=2, dist_bottom_to_pick_location=1,
-    dist_top_to_pick_location=1)
+    n_aisles=3, n_pick_locations=4, dist_aisle=5, dist_pick_locations=2, dist_front_to_pick_location=1,
+    dist_rear_to_pick_location=1)
 FULL = dict(gen_tour=True, gen_item_sequence=True)
 
 
@@ -50,10 +50,10 @@ def test_the_network_is_calculated_from_the_graph():
 # ---- the graph of parallel aisles
 
 def test_two_blocks_share_one_cross_aisle():
-    parameters = replace(PARAMETERS, n_blocks=2, dist_top_to_pick_location=3)
+    parameters = replace(PARAMETERS, n_blocks=2, dist_rear_to_pick_location=3)
     graph = generate_parallel_aisles(parameters)
     assert parameters.cross_aisles == (0, 10)
-    assert parameters.min_aisle_position is parameters.max_aisle_position is None  # not stated
+    assert parameters.front_cross_aisle is parameters.rear_cross_aisle is None  # not stated
     assert {node for node in graph if node[0] == 2} == {(2, y) for y in range(11)}
     assert [graph.edges[(2, y), (2, y + 1)]["weight"] for y in range(10)] == [1, 2, 2, 2, 3] * 2
     crossings = {a[1] for a, b in graph.edges if a[0] != b[0]}
@@ -62,13 +62,13 @@ def test_two_blocks_share_one_cross_aisle():
 
 
 def test_one_location_and_one_aisle_need_no_distance_between_them():
-    parameters = LayoutParameters(1, 1, dist_bottom_to_pick_location=2, dist_top_to_pick_location=3)
+    parameters = LayoutParameters(1, 1, dist_front_to_pick_location=2, dist_rear_to_pick_location=3)
     assert list(generate_parallel_aisles(parameters).edges(data="weight")) == [((1, 1), (1, 0), 2), ((1, 1), (1, 2), 3)]
 
 
 @pytest.mark.parametrize(("change", "message"), [
     (dict(dist_aisle=None, dist_pick_locations=None), "do not state dist_aisle, dist_pick_locations"),
-    (dict(max_aisle_position=4), r"cross aisle at \(0, 5\), but the parameters state \(0, 4\)"),
+    (dict(rear_cross_aisle=4), r"cross aisle at \(0, 5\), but the parameters state \(0, 4\)"),
 ])
 def test_the_graph_needs_all_parameters(change, message):
     with pytest.raises(ValueError, match=message):
@@ -100,7 +100,7 @@ def test_a_drawing_uses_the_attribute_pos_or_the_coordinates():
 
 def test_a_value_that_is_not_stated_is_none():
     parameters = LayoutParameters(n_aisles=2)
-    assert parameters.dist_aisle is parameters.n_pick_locations is parameters.max_aisle_position is None
+    assert parameters.dist_aisle is parameters.n_pick_locations is parameters.rear_cross_aisle is None
     assert parameters.cross_aisles == (0, None)
 
 
@@ -123,8 +123,8 @@ def _set(a, b, weight):
     (lambda graph: graph.remove_edge((1, 10), (2, 10)), "aisles 1 and 2 are not connected on the rear cross aisle"),
     (_set((1, 0), (2, 0), 4), r"dist_aisle=5, but the graph has 4 from \(1, 0\) to \(2, 0\)"),
     (_set((1, 2), (1, 3), 4), "dist_pick_locations=2, but the graph has 4"),
-    (_set((2, 5), (2, 6), 4), "dist_bottom_to_pick_location=1, but the graph has 4"),  # second block
-    (_set((2, 4), (2, 5), 4), "dist_top_to_pick_location=1, but the graph has 4"),  # first block
+    (_set((2, 5), (2, 6), 4), "dist_front_to_pick_location=1, but the graph has 4"),  # second block
+    (_set((2, 4), (2, 5), 4), "dist_rear_to_pick_location=1, but the graph has 4"),  # first block
     (lambda graph: graph.remove_edge((1, 2), (1, 3)), r"aisle 1 has no edge between \(1, 2\) and \(1, 3\)"),
     (lambda graph: graph.add_edges_from([((4, y), (4, y + 1)) for y in range(10)], weight=1),
      r"state 3 aisles with 1 lane\(s\) each, but the graph has 4"),
@@ -143,7 +143,7 @@ def test_the_type_of_the_layout_fits_the_parameters():
         LayoutData(LayoutType.CONVENTIONAL, network)
     with pytest.raises(ValueError, match="an unconventional layout has no parameters"):
         LayoutData(LayoutType.UNCONVENTIONAL, network, PARAMETERS)
-    with pytest.raises(ValueError, match="do not state n_pick_locations, max_aisle_position"):
+    with pytest.raises(ValueError, match="do not state n_pick_locations, rear_cross_aisle"):
         LayoutData(LayoutType.CONVENTIONAL, network, LayoutParameters(3))
 
 
@@ -296,8 +296,8 @@ def test_any_layout_can_be_used_without_parallel_aisles(nodes):
     shortest = min(sum(distance[a, b] for a, b in pairwise(["dock", *tour, "dock"])) for tour in permutations(nodes))
     cart = PickCart([DimensionType.ITEMS], [9])
     routes = [router(layout, **FULL).solve(batch).route
-              for router in (NearestNeighbourhoodRouting, ExactTSPRoutingDistance)]
-    routes += ExactCombinedBatchingRouting(layout, cart, **FULL).solve(batch.orders).routes
+              for router in (NearestNeighborRouting, ExactTSPRoutingDistance)]
+    routes += CombinedBatchingRouting(layout, cart, **FULL).solve(batch.orders).routes
     for route in routes:
         check_solution(_domain(layout, nodes), [route])
         assert sorted(route.pick_nodes) == sorted(nodes)
@@ -326,9 +326,9 @@ def _depot(*nodes):
 
 @pytest.mark.parametrize(("layout", "message"), [
     (_irregular(), "needs parallel aisles, but the layout is unconventional"),
-    (replace(_layout(PARAMETERS), graph_data=replace(PARAMETERS, dist_aisle=None)), "do not state dist_aisle"),
+    (replace(_layout(PARAMETERS), layout_parameters=replace(PARAMETERS, dist_aisle=None)), "do not state dist_aisle"),
     (_layout(replace(PARAMETERS, n_blocks=2)), "needs one block, but the layout has 2"),
-    (_layout(replace(PARAMETERS, dist_top_to_pick_location=3)),
+    (_layout(replace(PARAMETERS, dist_rear_to_pick_location=3)),
      "needs the same distance to the front and to the rear cross aisle, not 1 and 3"),
     (_depot((1, 0), (2, 0)), "needs a start that is connected to one node, not to 2"),
     (start_at_any_aisle(), "needs a start that is connected to one node, not to 4"),
@@ -337,7 +337,7 @@ def _depot(*nodes):
 ])
 def test_ratliff_rosenthal_names_what_does_not_fit(layout, message):
     storage = StorageLocations(StorageType.SCATTERED, [])
-    for create in (RatliffRosenthalRouting, lambda layout: RatliffRosenthalScatteredRouting(layout, storage)):
+    for create in (RatliffRosenthalRouting, lambda layout: RatliffRosenthalRoutingNF(layout, storage)):
         with pytest.raises(ValueError, match=message):
             create(layout)
 
@@ -363,7 +363,7 @@ def test_ratliff_rosenthal_can_start_and_end_at_the_front_of_an_aisle(start, end
 
 # ---- valid tours for every layout with parallel aisles
 
-HEURISTICS = [SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighbourhoodRouting]
+HEURISTICS = [SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighborRouting]
 
 
 def _check(layout, route, nodes):
@@ -386,7 +386,7 @@ def _check(layout, route, nodes):
 def test_every_heuristic_returns_a_valid_tour(router, n_blocks, rear, start, end, dist_top):
     parameters = LayoutParameters(
         n_aisles=4, n_pick_locations=5, n_blocks=n_blocks, dist_aisle=3, dist_pick_locations=2,
-        dist_bottom_to_pick_location=1, dist_top_to_pick_location=dist_top)
+        dist_front_to_pick_location=1, dist_rear_to_pick_location=dist_top)
     y = parameters.cross_aisles[1] if rear else 0
     layout = _layout(parameters, (start, y), (end, y))
     locations = [(a, b) for a in range(1, 5) for b in range(parameters.cross_aisles[1]) if b % 6]

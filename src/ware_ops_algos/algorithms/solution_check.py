@@ -145,11 +145,11 @@ def _schedule(pickers: dict[int, Resource], articles: dict[int, Article], routes
 
     Only the end of a tour is used, because the start may be before or after the setup.
     """
-    number_of = {route.order_numbers: number for number, route in enumerate(routes)}
+    number_of = {route.order_ids: number for number, route in enumerate(routes)}
     scheduled = Counter()
     free = defaultdict(float)
     for entry in sorted(jobs, key=lambda entry: entry.end_time):
-        number = number_of.get(entry.order_numbers)
+        number = number_of.get(entry.order_ids)
         if number is None:
             yield f"job {entry.job.job_id} is none of the tours"
             continue

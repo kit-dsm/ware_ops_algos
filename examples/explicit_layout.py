@@ -31,7 +31,7 @@ def explicit_layout() -> LayoutData:
     network = LayoutNetwork(explicit_graph(), start_node=(1, -1), end_node=(3, -1))
     # The distances between the aisles differ, so the parameters do not state them.
     parameters = LayoutParameters(
-        n_aisles=3, n_pick_locations=2, dist_bottom_to_pick_location=1, dist_top_to_pick_location=1,
+        n_aisles=3, n_pick_locations=2, dist_front_to_pick_location=1, dist_rear_to_pick_location=1,
         dist_pick_locations=2)
     return LayoutData(LayoutType.CONVENTIONAL, network, parameters)
 

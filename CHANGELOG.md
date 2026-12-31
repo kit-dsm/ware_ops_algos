@@ -22,7 +22,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   box, and it can contain several orders.
 - `Resources.pick_cart` returns the cart that all pickers have. Different carts are an error, and so are two
   pickers with the same `resource_id` and a cart with a different number of dimensions and capacities.
-- `ExactCombinedBatchingRouting` gets the `pick_cart`. The other routers do not need the `picker` any more.
+- `CombinedBatchingRouting` gets the `pick_cart`. The other routers do not need the `picker` any more.
 - `build_jobs(routes)` does not need the pickers any more. `ScheduledJob.processing_time` replaces
   `Job.processing_time`.
 - A missing `speed`, `time_per_pick` or `tour_setup_time` is an error that names the value.
@@ -32,15 +32,16 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   `Route.pick_nodes` are the picks in the order in which they are visited.
 - Every router returns a `RoutingSolution` with one route per batch in `routes` and the time of each tour in
   `execution_times`. `route` returns the only route and is an error if there are several.
-- `RatliffRosenthalScatteredRouting.solve_orders(orders)` determines one tour for each order. It takes the
+- `RatliffRosenthalRoutingNF.solve_orders(orders)` determines one tour for each order. It takes the
   items from a copy of the stock and keeps `order_id` and the dates.
 - `check_solution` raises an error if several batches have the same `batch_id`.
 - `LayoutNetwork` gets only the graph, the start and the end. It calculates `distance_matrix`,
-  `predecessor_matrix` and `node_list`. Distances that the data states are kept. The direction of a directed graph is respected.
+  `predecessor_matrix` and `node_list`. Distances that the data states are kept. The direction of a directed graph is
+  respected.
 - `generate_parallel_aisles(parameters)` returns the graph of one or several blocks, and
   `generate_from_arcs(vertices, arcs)` the graph of a data file. The depot is connected with `graph.add_edge`.
   Two blocks share one cross aisle. The distances at the front and at the rear of the aisles can differ.
-- `LayoutParameters` describes only the aisles. It now has `min_aisle_position` and `max_aisle_position`. A value
+- `LayoutParameters` describes only the aisles. It now has `front_cross_aisle` and `rear_cross_aisle`. A value
   that the data does not state is `None`. The positions of the cross aisles are calculated if they are not
   stated.
 - `LayoutData` always has a `layout_network`. A conventional layout needs its parameters, and an unconventional
@@ -53,10 +54,18 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   cross aisle, adjacent aisles are connected there, no way between them is shorter, and the stated distances are
   those of the graph.
 - Drawings use the coordinates of a node if it has no attribute `pos`.
+- Classes have the names of the paper: `NearestNeighbourhoodRouting` is now `NearestNeighborRouting`,
+  `RatliffRosenthalScatteredRouting` is `RatliffRosenthalRoutingNF`, `ExactCombinedBatchingRouting` is
+  `CombinedBatchingRouting`, `SinglePositionItemAssignment` is `SinglePosItemAssignment`, and `DomainAlgorithmMapper`
+  is `DomainAlgoMapper`. The `algo_name` in the algorithm cards does not change.
+- Fields have clearer names: `min_aisle_position` and `max_aisle_position` are now `front_cross_aisle` and
+  `rear_cross_aisle`, `dist_bottom_to_pick_location` and `dist_top_to_pick_location` are `dist_front_to_pick_location` and
+  `dist_rear_to_pick_location`, `LayoutData.graph_data` is `layout_parameters`, `order_number` and `order_numbers` are
+  `order_id` and `order_ids`, and `ItemAssignmentSolution.resolved_orders` is `warehouse_orders`.
 - Routers get the layout: `SShapeRouting(layout, gen_tour=True)`. `start_node` and `end_node` can be given if the
-  tours start or end somewhere else. `RatliffRosenthalScatteredRouting(layout, storage_locations)` and
-  `ExactCombinedBatchingRouting(layout, pick_cart)` also get the layout first.
-- `ClarkAndWrightBatching`, `LocalSearchBatching` and `SinglePositionItemAssignment` get the `layout` for their
+  tours start or end somewhere else. `RatliffRosenthalRoutingNF(layout, storage_locations)` and
+  `CombinedBatchingRouting(layout, pick_cart)` also get the layout first.
+- `ClarkAndWrightBatching`, `LocalSearchBatching` and `SinglePosItemAssignment` get the `layout` for their
   router. `routing_class_kwargs` contains only further options and can be omitted.
 - Routers that need parallel aisles raise an error for an unconventional layout.
 - The algorithm cards ask only for the data that a router needs. Nearest neighbor can be selected for any layout.
@@ -74,9 +83,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - Ratliff/Rosenthal counts the distance from the start and the distance to the end. Before, it counted the distance
   to the end twice.
 - `check_solution` accepts layouts in which the nodes have names.
-- `ExactCombinedBatchingRouting` uses the distances in the right direction. Results change only if the way from a
+- `CombinedBatchingRouting` uses the distances in the right direction. Results change only if the way from a
   to b is not as long as the way back.
-- The nodes of `ExactCombinedBatchingRouting` contain only the tour of the batch and its picks. Before,
+- The nodes of `CombinedBatchingRouting` contain only the tour of the batch and its picks. Before,
   `annotated_route` contained the tours of the previous batches as well and no picks.
 - SPT, LPT, MS, MDD and EDD with SPT sort the tours by the times of the picker who is free. Before, they
   used the times of the first picker. Results change only if the pickers are different.
@@ -97,6 +106,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `closest_node_to_start` and `fixed_depot` of the routers, and `closest_node_to_start`, `closest_node_to_end`,
   `dist_start` and `dist_end` of `LayoutNetwork`.
 - `CombinedRoutingSolution`, `Route.service_time` and `AlgorithmSolution.provenance`.
+- `PickListRouting`, `ResolvedOrderPosition`, `Pallet`, `PalletSpec`, `Job.batch`, and `parent_order_id` of `Order` and
+  `WarehouseOrder`.
 
 ## 0.4.0 (2026-12-29)
 

@@ -36,27 +36,27 @@ class LayoutParameters:
             graph, because some data sets contain only the locations that are used.
         n_blocks: Number of blocks, arranged one behind the other. Two adjacent blocks share one cross aisle.
             Some algorithms require one block.
-        dist_bottom_to_pick_location: Distance from the front cross aisle of a block to its first storage
+        dist_front_to_pick_location: Distance from the front cross aisle of a block to its first storage
             location.
-        dist_top_to_pick_location: Distance from the last storage location of a block to its rear cross
+        dist_rear_to_pick_location: Distance from the last storage location of a block to its rear cross
             aisle.
         dist_pick_locations: Distance between adjacent storage locations of an aisle.
         dist_aisle: Distance between adjacent aisles. With several lanes, it is the distance between the same
             lanes of adjacent aisles, for example between their left lanes.
-        min_aisle_position: Value of `y` at the front cross aisle of the first block. If it is not stated, it
+        front_cross_aisle: Value of `y` at the front cross aisle of the first block. If it is not stated, it
             is `None`, and `cross_aisles` uses 0.
-        max_aisle_position: Value of `y` at the rear cross aisle of the last block. If it is not stated, it is
+        rear_cross_aisle: Value of `y` at the rear cross aisle of the last block. If it is not stated, it is
             `None`, and `cross_aisles` uses `n_blocks * (n_pick_locations + 1)`.
     """
     n_aisles: int
     n_pick_locations: Optional[int] = None
     n_blocks: int = 1
-    dist_top_to_pick_location: Optional[float] = None
-    dist_bottom_to_pick_location: Optional[float] = None
+    dist_rear_to_pick_location: Optional[float] = None
+    dist_front_to_pick_location: Optional[float] = None
     dist_pick_locations: Optional[float] = None
     dist_aisle: Optional[float] = None
-    min_aisle_position: Optional[int | float] = None
-    max_aisle_position: Optional[int | float] = None
+    front_cross_aisle: Optional[int | float] = None
+    rear_cross_aisle: Optional[int | float] = None
     lanes_per_aisle: int = 1
 
     @property
@@ -64,7 +64,7 @@ class LayoutParameters:
         """Values of `y` at the front and at the rear cross aisle, stated or calculated. The rear one is `None`
         if neither it nor `n_pick_locations` is stated.
         """
-        front, rear = self.min_aisle_position, self.max_aisle_position
+        front, rear = self.front_cross_aisle, self.rear_cross_aisle
         if rear is None and self.n_pick_locations is not None:
             rear = self.n_blocks * (self.n_pick_locations + 1)
         return 0 if front is None else front, rear
@@ -141,27 +141,27 @@ class LayoutData(BaseDomainObject):
         tpe: `CONVENTIONAL` for parallel aisles and `UNCONVENTIONAL` for all other layouts. Most routers
             require parallel aisles.
         layout_network: Graph and distance matrix.
-        graph_data: Dimensions and distances of parallel aisles. `None` for other layouts.
+        layout_parameters: Dimensions and distances of parallel aisles. `None` for other layouts.
     """
     tpe: LayoutType
     layout_network: LayoutNetwork
-    graph_data: Optional[LayoutParameters] = None
+    layout_parameters: Optional[LayoutParameters] = None
 
     def __post_init__(self):
         if self.tpe == LayoutType.CONVENTIONAL:
-            if self.graph_data is None:
+            if self.layout_parameters is None:
                 raise ValueError("a conventional layout needs its parameters")
             self._check_aisles()
-        elif self.graph_data is not None:
+        elif self.layout_parameters is not None:
             raise ValueError("an unconventional layout has no parameters, because they describe parallel aisles")
 
     def _check_aisles(self) -> None:
         """The graph has parallel aisles, and the stated distances are those of the graph."""
-        network, parameters = self.layout_network, self.graph_data
+        network, parameters = self.layout_network, self.layout_parameters
         graph, depots = network.graph, (network.start_node, network.end_node)
         front, rear = parameters.cross_aisles
         if rear is None:
-            parameters.require("n_pick_locations", "max_aisle_position")
+            parameters.require("n_pick_locations", "rear_cross_aisle")
 
         positions = {}  # of the nodes of each aisle
         for node in graph:
@@ -189,8 +189,8 @@ class LayoutData(BaseDomainObject):
             for a, b in pairwise(stops):
                 if a in crossings and b in crossings:
                     continue  # no storage location between them
-                name = ("dist_bottom_to_pick_location" if a in crossings else
-                        "dist_top_to_pick_location" if b in crossings else "dist_pick_locations")
+                name = ("dist_front_to_pick_location" if a in crossings else
+                        "dist_rear_to_pick_location" if b in crossings else "dist_pick_locations")
                 if getattr(parameters, name) is None:
                     continue
                 edges = [edge for edge in (((aisle, a), (aisle, b)), ((aisle, b), (aisle, a))) if graph.has_edge(*edge)]
@@ -209,7 +209,7 @@ class LayoutData(BaseDomainObject):
             if not nx.has_path(cross_aisle, a, b):
                 raise ValueError(f"aisles {a[0]} and {b[0]} are not connected on the {name} cross aisle")
             position.append(position[-1] + nx.shortest_path_length(cross_aisle, a, b, weight="weight"))
-        lanes = self.graph_data.lanes_per_aisle
+        lanes = self.layout_parameters.lanes_per_aisle
         for i in range(len(nodes) - lanes):  # the same lanes of adjacent aisles
             self._compare("dist_aisle", position[i + lanes] - position[i], nodes[i], nodes[i + lanes])
 
@@ -232,16 +232,17 @@ class LayoutData(BaseDomainObject):
 
     def _is_crossing(self, node: tuple, n_aisles: int) -> bool:
         """Whether a node lies on a cross aisle between two blocks."""
-        parameters = self.graph_data
+        parameters = self.layout_parameters
         if n_aisles > 1:
             depots = (self.layout_network.start_node, self.layout_network.end_node)
-            return any(_is_pair(other) and other not in depots and other[0] != node[0] for other in self.layout_network.graph[node])
+            return any(_is_pair(other) and other not in depots and other[0] != node[0]
+                       for other in self.layout_network.graph[node])
         if parameters.n_blocks == 1 or parameters.n_pick_locations is None:
             return False
         return (node[1] - parameters.cross_aisles[0]) % (parameters.n_pick_locations + 1) == 0
 
     def _compare(self, name: str, distance: float, source: tuple, target: tuple) -> None:
-        stated = getattr(self.graph_data, name)
+        stated = getattr(self.layout_parameters, name)
         if stated is not None and not isclose(stated, distance, abs_tol=1e-9):
             raise ValueError(f"the parameters state {name}={stated:g}, but the graph has {distance:g} "
                              f"from {source} to {target}")
@@ -250,9 +251,9 @@ class LayoutData(BaseDomainObject):
         network = self.layout_network
         values = {name: getattr(network, name) for name in (
             "graph", "distance_matrix", "predecessor_matrix", "start_node", "end_node", "node_list")}
-        if self.graph_data:
-            values |= {f.name: getattr(self.graph_data, f.name) for f in fields(self.graph_data)}
-            values["min_aisle_position"], values["max_aisle_position"] = self.graph_data.cross_aisles
+        if self.layout_parameters:
+            values |= {f.name: getattr(self.layout_parameters, f.name) for f in fields(self.layout_parameters)}
+            values["front_cross_aisle"], values["rear_cross_aisle"] = self.layout_parameters.cross_aisles
         features = {}
         for name, value in values.items():
             if isinstance(value, (nx.Graph, pd.DataFrame, np.ndarray)):
