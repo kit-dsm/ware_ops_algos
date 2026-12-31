@@ -59,7 +59,10 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `ClarkAndWrightBatching`, `LocalSearchBatching` and `SinglePositionItemAssignment` get the `layout` for their
   router. `routing_class_kwargs` contains only further options and can be omitted.
 - Routers that need parallel aisles raise an error for an unconventional layout.
-- Ratliff/Rosenthal raises an error for several blocks, for different distances at the front and at the rear, and
+- The algorithm cards ask only for the data that a router needs. Nearest neighbor can be selected for any layout.
+  U-shape has a card and requires `lanes_per_aisle: 2`, Ratliff/Rosenthal requires 1. The data cards have to state
+  `lanes_per_aisle`.
+- Ratliff/Rosenthal raises an error for several blocks, for several lanes per aisle, for different distances at the front and at the rear, and
   if the start and the end are not each connected to one node at the front of the same aisle. Before, the distance
   could be wrong.
 
