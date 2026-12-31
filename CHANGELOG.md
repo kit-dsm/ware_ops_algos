@@ -35,9 +35,21 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `RatliffRosenthalScatteredRouting.solve_orders(orders)` determines one tour for each order. It takes the
   items from a copy of the stock and keeps `order_id` and the dates.
 - `check_solution` raises an error if several batches have the same `batch_id`.
+- `LayoutNetwork` gets only the graph, the start and the end. It calculates `distance_matrix`,
+  `predecessor_matrix`, `node_list`, `closest_node_to_start`, `closest_node_to_end`, `dist_start` and `dist_end`.
+  Distances that the data states are kept. The direction of a directed graph is respected.
+- `LayoutNetwork.from_parameters` creates one block of parallel aisles.
+- `LayoutParameters` describes only the aisles. It now has `min_aisle_position` and `max_aisle_position`. A value
+  that the data does not state is `None`.
+- `LayoutData` always has a `layout_network`, and `graph_data` is optional.
+- `LayoutData.router_arguments()` returns what a router needs from the layout.
+- Routers that need parallel aisles raise an error if the layout does not state them.
 
 ### Corrected
 
+- `check_solution` accepts layouts in which the nodes have names.
+- `ExactCombinedBatchingRouting` uses the distances in the right direction. Results change only if the way from a
+  to b is not as long as the way back.
 - The nodes of `ExactCombinedBatchingRouting` contain only the tour of the batch and its picks. Before,
   `annotated_route` contained the tours of the previous batches as well and no picks.
 - SPT, LPT, MS, MDD and EDD with SPT sort the tours by the times of the picker who is free. Before, they
@@ -48,6 +60,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `CobotPicker` and `ManualPicker`, and `tpe`, `capacity`, `available`, `occupied` and `current_location` of
   `Resource`. The state of a run belongs to the simulation.
 - `StorageLocation`, `StorageSlot`, `Position` and `StorageLocations.location_article_mapping`.
+- `start_location`, `end_location`, `start_connection_point`, `end_connection_point`, `dist_start`, `dist_end`,
+  `dist_change_aisle`, `dist_cross_aisle` and `depot_location` of `LayoutParameters`, and `shortest_paths` of
+  `LayoutNetwork`.
 - `CombinedRoutingSolution`, `Route.service_time` and `AlgorithmSolution.provenance`.
 
 ## 0.4.0 (2026-12-29)

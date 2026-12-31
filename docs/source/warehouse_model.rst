@@ -29,8 +29,8 @@ parallel aisles by its dimensions.
 
 ``LayoutNetwork`` contains the graph of the warehouse and the distance matrix. Each node is a position that
 the picker can take. Node ``(2, 1)`` is the first storage location in aisle 2, and the front and the rear
-cross aisle are located at ``y = 0`` and ``y = 5``. In this example, a generator creates the graph from the
-parameters.
+cross aisle are located at ``y = 0`` and ``y = 5``. In this example, the graph is created from the parameters.
+The distances and the shortest paths are always calculated from the graph.
 
 .. literalinclude:: ../../examples/pick_two_orders.py
    :start-after: # [network]
@@ -47,30 +47,38 @@ Nodes and assumptions
 .. image:: _generated/warehouse_nodes.svg
    :alt: Graph with start node, entry node, cross aisles, storage locations and distances.
 
-The graph is undirected, and the ``weight`` of an edge is its length. A node is a pair ``(x, y)``, and a
-storage location refers to the node with the same coordinates. Every node has to be reachable from the start.
-The coordinates only identify the nodes, whereas all distances result from the edge weights.
+The ``weight`` of an edge is its length. In a directed graph, an edge can be used only in its direction, for
+example in a one-way aisle. With parallel aisles, a node is a pair ``(x, y)``. In other layouts, it can also have
+a name. The coordinates and names only identify the nodes, whereas all distances result from the edge weights,
+unless the data states its own ``distance_matrix``. A storage location refers to the node at which its items are
+picked. The picker has to be able to walk from the start to every storage location and from there to the end.
 
-Every tour starts at ``start_node`` and ends at ``end_node``, which can be different nodes. The start is
-connected to a cross aisle, and ``closest_node_to_start`` is the node at which the tour reaches the aisles.
+Every tour starts at ``start_node`` and ends at ``end_node``, which can be different nodes.
+``closest_node_to_start`` is the node at which the tour reaches the aisles. It is the nearest neighbor of the
+start. If the start itself lies in an aisle or a cross aisle, so that a shortest path between two of its neighbors
+leads through it, it is the start. ``closest_node_to_end``, ``dist_start`` and ``dist_end`` are calculated in the
+same way.
 
 Except for nearest neighbor, the routing heuristics additionally require parallel aisles. The nodes of an
 aisle have the same ``x``, the aisles are numbered from left to right, and ``y`` increases from front to rear.
 Each aisle needs a node on the front cross aisle at ``min_aisle_position`` and on the rear cross aisle at
-``max_aisle_position``. Midpoint and Largest gap also require ``closest_node_to_start`` to be at the front.
-U-shape uses a graph with two lanes per aisle, which is described in :doc:`routing`. These assumptions are not
-checked when the layout is created.
+``max_aisle_position`` of ``LayoutParameters``. Midpoint and Largest gap also require ``closest_node_to_start`` to be at the front.
+U-shape uses a graph with two lanes per aisle, which is described in :doc:`routing`. A router that needs
+parallel aisles raises an error if the layout does not state the cross aisles. The other assumptions are not checked.
 
 Nearest neighbor and the models for the traveling salesman problem use only the distances between the nodes and
 can therefore be applied to other layouts. Ratliff/Rosenthal calculates the distances from
 ``LayoutParameters`` instead of the graph, so both have to describe the same warehouse. It also requires one
 block, equal distances, and a start and end at the front of the same aisle.
 
+``layout.router_arguments()`` returns the values of the layout that a router needs. With ``aisles=True``, it also
+returns the dimensions for Ratliff/Rosenthal.
+
 Creating the graph
 ~~~~~~~~~~~~~~~~~~
 
-The graph can be created in three ways. The generators return only the graph. The distance matrix, the
-predecessor matrix and the special nodes are added in ``LayoutNetwork``, as shown above.
+``LayoutNetwork.from_parameters`` creates one block, as shown above. For other layouts, the graph is created by a
+generator or with ``networkx`` and is given to ``LayoutNetwork`` together with the start and the end.
 
 .. list-table::
    :header-rows: 1
@@ -79,7 +87,7 @@ predecessor matrix and the special nodes are added in ``LayoutNetwork``, as show
      - Class
      - Layout
    * - Parameters
-     - ``ShelfStorageGraphGenerator``
+     - ``LayoutNetwork.from_parameters``
      - One block with parallel aisles and equal distances
    * - Parameters
      - ``MultiBlockShelfStorageGraphGenerator``
@@ -88,9 +96,10 @@ predecessor matrix and the special nodes are added in ``LayoutNetwork``, as show
      - ``ExplicitGraphGenerator``
      - Any layout, for example with different distances between the aisles
 
-``ShelfStorageGraphGenerator`` ignores ``n_blocks`` and always creates one block. With several blocks, ``y``
+``LayoutNetwork.from_parameters`` raises an error for more than one block. With several blocks, ``y``
 continues from one block to the next, and ``max_aisle_position`` is the rear cross aisle of the last block.
-Both generators use ``dist_aisle_location`` at the front and at the rear of an aisle.
+The distance to the first storage location has to be the same at the front and at the rear of an aisle.
+Parameters that the data does not state are ``None``.
 
 For ``ExplicitGraphGenerator``, each node is given by its coordinates and a name for its type, and each arc by
 two nodes and its length. In the following example, the distances between the aisles differ, and the tour
@@ -101,6 +110,9 @@ ends at another node than it starts. The complete code is available in ``example
 
 .. literalinclude:: ../../examples/explicit_layout.py
    :pyobject: explicit_graph
+
+.. literalinclude:: ../../examples/explicit_layout.py
+   :pyobject: explicit_layout
 
 Storage
 -------

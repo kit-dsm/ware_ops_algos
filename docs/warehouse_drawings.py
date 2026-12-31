@@ -36,12 +36,12 @@ def _warehouse(example, title, side, goods=True, **arguments):
     stock = {entry.location.node: entry for entry in example["storage"].stock} if goods else {}
     return figure([panel(
         title, "", 4, 4, {node: COLORS[names[entry.article_id]] for node, entry in stock.items()},
-        labels={node: entry.amount for node, entry in stock.items()}, network=example["network"].graph,
+        labels={node: entry.amount for node, entry in stock.items()}, network=example["layout"].layout_network.graph,
         side=(SIDE, side), **arguments)], 1)
 
 
 def layout(example):
-    network = example["network"]
+    network = example["layout"].layout_network
     way = nx.shortest_path(network.graph, *WAY, weight="weight")
     side = (text(0, 72, f"Node {WAY[0]}", bold=True)
             + text(0, 90, f"aisle {WAY[0][0]}, location {WAY[0][1]}")
@@ -144,14 +144,15 @@ def chain(example):
             f'height="{height}" font-family="{FONT}">{"".join(body)}</svg>')
 
 
-def _graph(title, network, columns, rows, width, notes):
+def _graph(title, layout, columns, rows, width, notes):
     """The graph with its cross aisles, start and end. `columns` and `rows` map coordinates to pixels."""
     height = max(rows.values()) + 44
     at = lambda node: (columns[node[0]], rows[node[1]])
     lines = [f'<rect x="3" y="3" width="{width - 6}" height="{height - 6}" rx="22" fill="{PANEL}" '
              f'stroke="{GREEN}" stroke-width="2" stroke-dasharray="13 6"/>',
              text(width / 2, 29, title, "middle", 16, True)]
-    cross = (network.min_aisle_position, network.max_aisle_position)
+    network, parameters = layout.layout_network, layout.graph_data
+    cross = (parameters.min_aisle_position, parameters.max_aisle_position)
     for a, b in network.graph.edges:
         (ax, ay), (bx, by), on_cross = at(a), at(b), a[1] == b[1] in cross
         lines.append(f'<path d="M{ax} {ay}L{bx} {by}" stroke="{NAVY if on_cross else GRAY}" '
@@ -187,9 +188,10 @@ def _measure(x1, y1, x2, y2, name, x, y, anchor="start"):
 
 def nodes(example):
     """The special nodes of the graph and the distances of the parameters."""
-    network = example["network"]
+    layout = example["layout"]
+    network = layout.layout_network
     aisles = sorted({x for x, _ in network.graph})
-    front, rear = network.min_aisle_position, network.max_aisle_position
+    front, rear = layout.graph_data.min_aisle_position, layout.graph_data.max_aisle_position
     columns = {aisle: 250 + 80 * i for i, aisle in enumerate(aisles)}
     rows = {y: 90 + 48 * (rear - y) for y in range(front, rear + 1)}
     rows[network.start_node[1]] = rows[front] + 52
@@ -211,14 +213,15 @@ def nodes(example):
         _measure(first + 16, rows[front] + 8, first + 16, rows[start[1]], "dist_start, dist_end", first + 28,
                  rows[front] + 34),
     ]
-    return _graph("Nodes and distances", network, columns, rows, 720, notes)
+    return _graph("Nodes and distances", layout, columns, rows, 720, notes)
 
 
 def explicit(_):
     """The layout of examples/explicit_layout.py. The arcs are drawn to scale and show their length."""
-    network = explicit_layout.explicit_layout().layout_network
+    layout = explicit_layout.explicit_layout()
+    network = layout.layout_network
     distances, unit = network.distance_matrix, 38
-    front, rear = network.min_aisle_position, network.max_aisle_position
+    front, rear = layout.graph_data.min_aisle_position, layout.graph_data.max_aisle_position
     aisles, entry = sorted({x for x, _ in network.graph}), network.closest_node_to_start
     columns = {a: 186 + unit * distances.at[entry, (a, front)] for a in aisles}
     bottom = 76 + unit * distances.at[entry, (entry[0], rear)]
@@ -237,7 +240,7 @@ def explicit(_):
         _label(right, rows[rear] - 2, "rear cross aisle", f"y = {rear}"),
         _label(right, rows[front] - 6, "front cross aisle", f"y = {front}"),
     ]
-    return _graph("Layout from nodes and arcs", network, columns, rows, right + 130, notes)
+    return _graph("Layout from nodes and arcs", layout, columns, rows, right + 130, notes)
 
 
 DRAWINGS = {"chain": chain, "layout": layout, "nodes": nodes, "explicit": explicit, "storage": storage, "orders": orders, "tour": tour}

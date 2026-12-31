@@ -37,9 +37,6 @@ class RoutingBatchingAssigning(Routing, ABC):
         super().__init__(
             start_node=start_node,
             end_node=end_node,
-            closest_node_to_start=(0,0),
-            min_aisle_position=0,
-            max_aisle_position=0,
             distance_matrix=distance_matrix,
             predecessor_matrix=predecessor_matrix,
             gen_tour=gen_tour,
@@ -282,15 +279,15 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
 
         obj = (
             gp.quicksum(
-                dist[s][locs[j]] * self.x_start[j, b]
+                dist.at[s, locs[j]] * self.x_start[j, b]
                 for j in I for b in B
             )
             + gp.quicksum(
-                dist[locs[j]][e] * self.x_end[j, b]
+                dist.at[locs[j], e] * self.x_end[j, b]
                 for j in I for b in B
             )
             + gp.quicksum(
-                dist[locs[i]][locs[j]] * self.x[i, j, b]
+                dist.at[locs[i], locs[j]] * self.x[i, j, b]
                 for i in I for j in I for b in B if i != j
             )
         )
@@ -435,15 +432,15 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
 
         return (
             sum(
-                dist[self.start_node][locs[j]] * self.x_start[j, b].X
+                dist.at[self.start_node, locs[j]] * self.x_start[j, b].X
                 for j in I
             )
             + sum(
-                dist[locs[j]][self.end_node] * self.x_end[j, b].X
+                dist.at[locs[j], self.end_node] * self.x_end[j, b].X
                 for j in I
             )
             + sum(
-                dist[locs[i]][locs[j]] * self.x[i, j, b].X
+                dist.at[locs[i], locs[j]] * self.x[i, j, b].X
                 for i in I for j in I if i != j
             )
         )

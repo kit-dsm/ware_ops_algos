@@ -1,12 +1,9 @@
 """A layout from explicit nodes and arcs; see docs/source/warehouse_model.rst."""
 
 import networkx as nx
-from scipy.sparse.csgraph import floyd_warshall
 
-from ware_ops_algos.domain_models import LayoutData, LayoutNetwork, LayoutType
-from ware_ops_algos.domain_models.layout.graph_generators import (
-    ExplicitGraphGenerator, distance_matrix_generator,
-)
+from ware_ops_algos.domain_models import LayoutData, LayoutNetwork, LayoutParameters, LayoutType
+from ware_ops_algos.domain_models.layout.graph_generators import ExplicitGraphGenerator
 
 
 def explicit_graph() -> nx.Graph:
@@ -32,16 +29,12 @@ def explicit_graph() -> nx.Graph:
 
 
 def explicit_layout() -> LayoutData:
-    graph = explicit_graph()
-    _, predecessors = floyd_warshall(nx.to_scipy_sparse_array(graph), directed=False,
-                                     return_predecessors=True)
-    network = LayoutNetwork(
-        graph=graph, node_list=list(graph.nodes),
-        distance_matrix=distance_matrix_generator(graph), predecessor_matrix=predecessors,
-        start_node=(1, -1), end_node=(3, -1), closest_node_to_start=(1, 0),
-        min_aisle_position=0, max_aisle_position=3,
-    )
-    return LayoutData(LayoutType.CONVENTIONAL, layout_network=network)
+    network = LayoutNetwork(explicit_graph(), start_node=(1, -1), end_node=(3, -1))
+    # The distances between the aisles differ, so the parameters do not state them.
+    parameters = LayoutParameters(
+        n_aisles=3, n_pick_locations=2, dist_bottom_to_pick_location=1, dist_top_to_pick_location=1,
+        dist_pick_locations=2, min_aisle_position=0, max_aisle_position=3)
+    return LayoutData(LayoutType.CONVENTIONAL, network, parameters)
 
 
 if __name__ == "__main__":
