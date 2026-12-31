@@ -30,7 +30,7 @@ parallel aisles by its dimensions.
 ``LayoutNetwork`` contains the graph of the warehouse and the distance matrix. Each node is a position that
 the picker can take. Node ``(2, 1)`` is the first storage location in aisle 2, and the front and the rear
 cross aisle are located at ``y = 0`` and ``y = 5``. In this example, the graph is created from the parameters.
-The distances and the shortest paths are always calculated from the graph.
+The distances and the shortest paths are calculated from the graph.
 
 .. literalinclude:: ../../examples/pick_two_orders.py
    :start-after: # [network]
@@ -62,9 +62,10 @@ same way.
 Except for nearest neighbor, the routing heuristics additionally require parallel aisles. The nodes of an
 aisle have the same ``x``, the aisles are numbered from left to right, and ``y`` increases from front to rear.
 Each aisle needs a node on the front cross aisle at ``min_aisle_position`` and on the rear cross aisle at
-``max_aisle_position`` of ``LayoutParameters``. Midpoint and Largest gap also require ``closest_node_to_start`` to be at the front.
-U-shape uses a graph with two lanes per aisle, which is described in :doc:`routing`. A router that needs
-parallel aisles raises an error if the layout does not state the cross aisles. The other assumptions are not checked.
+``max_aisle_position`` of ``LayoutParameters``. Midpoint and Largest gap also require ``closest_node_to_start``
+to be at the front. U-shape uses a graph with two lanes per aisle, which is described in :doc:`routing`. A
+router that needs parallel aisles raises an error if the layout does not state the cross aisles. The other
+assumptions are not checked.
 
 Nearest neighbor and the models for the traveling salesman problem use only the distances between the nodes and
 can therefore be applied to other layouts. Ratliff/Rosenthal calculates the distances from
