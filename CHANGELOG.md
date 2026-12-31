@@ -67,7 +67,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   `LayoutParams` in a data card is now `LayoutParameters`. `dist_aisle_location` is replaced by
   `dist_front_to_pick_location` and `dist_rear_to_pick_location`.
 - The problem classes have the names of the paper: `SPRP` and `SPRP-SS` are now `PRP`, and `OBSRP` is `OBRSP`. `OBRSP`
-  also contains `batching_routing`. `item_assignment_routing` is a new subproblem for `RatliffRosenthalNF`.
+  also contains `batching_routing`. `item_assignment_routing` is a new subproblem of `PRP` for `RatliffRosenthalNF`.
+- The scheduling cards ask for `tour_setup_time`, and those of SPT and LPT do not ask for `due_date`. The cards of
+  `MinMaxIA`, `MinMinIA` and `SinglePosIA` ask only for the distances, so they can be selected for several blocks.
+- `DimensionType.ORDERLINES` has the value `orderlines`, as in the data cards.
+- `check_solution` raises an error if two consecutive nodes of a path are not connected by an edge.
 - `CombinedBatchingRouting` raises an error if the cart is not measured in items only, or if it has several boxes that
   orders cannot share.
 - Routers get the layout: `SShapeRouting(layout, gen_tour=True)`. `start_node` and `end_node` can be given if the
@@ -114,7 +118,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `closest_node_to_start` and `fixed_depot` of the routers, and `closest_node_to_start`, `closest_node_to_end`,
   `dist_start` and `dist_end` of `LayoutNetwork`.
 - `CombinedRoutingSolution`, `Route.service_time` and `AlgorithmSolution.provenance`.
-- `get_features`, `datacard_from_instance`, `validate_against_card` and `create_domain_from_data_card`, and
+- `get_features`, `datacard_from_instance`, `validate_against_card`, `create_domain_from_data_card`, `save_card_yaml`,
+  `load_card_yaml`, `build_domain_from_card_path`, and
   `order_selection` in the taxonomy.
 - `PickListRouting`, `ResolvedOrderPosition`, `Pallet`, `PalletSpec`, `Job.batch`, and `parent_order_id` of `Order` and
   `WarehouseOrder`.

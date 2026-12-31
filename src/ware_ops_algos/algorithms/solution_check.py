@@ -79,7 +79,7 @@ def _goods(domain: BaseWarehouseDomain, routes: list[Route]) -> Iterator[str]:
 
 
 def _route(network: LayoutNetwork, route: Route) -> Iterator[str]:
-    """Every location is visited and the distance is long enough."""
+    """Every location is visited, the path follows the edges of the graph, and the distance is long enough."""
     index = {node: i for i, node in enumerate(network.distance_matrix.index)}
     distances = network.distance_matrix.values
     stops = {pick.pick_node for pick in route.batch.pick_positions}
@@ -99,6 +99,9 @@ def _route(network: LayoutNetwork, route: Route) -> Iterator[str]:
     if route.path:
         if (route.path[0], route.path[-1]) != (network.start_node, network.end_node):
             yield "the route does not lead from the start to the end"
+        for a, b in pairwise(route.path):
+            if a != b and not network.graph.has_edge(a, b):
+                yield f"the path goes from {a} to {b}, but the graph has no edge between them in this direction"
         way = length(route.path)
         if not abs(route.distance - way) <= tolerance:
             yield f"distance {route.distance:g}, but the route is {way:g} long"

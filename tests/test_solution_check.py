@@ -1,6 +1,7 @@
 """The solution check accepts what the algorithms build and finds every planted error."""
 
 import random
+import re
 from collections import Counter
 from dataclasses import replace
 from itertools import product
@@ -210,6 +211,30 @@ def test_wrong_routes_are_found(change, message):
     domain, (first, second), _ = _small()
     with pytest.raises(ValueError, match=message):
         check_solution(domain, [replace(first, **change), second])
+
+
+def test_a_path_that_skips_a_node_is_found():
+    domain, (first, second), _ = _small()
+    check_solution(domain, [first, second])
+    i = next(i for i, node in enumerate(first.path) if node[0] == 2)  # where the tour passes aisle 2
+    a, b = first.path[i - 1], first.path[i + 1]
+    skipped = replace(first, nodes=_nodes([*first.path[:i], *first.path[i + 1:]], first.pick_nodes))
+    with pytest.raises(ValueError, match=re.escape(f"the path goes from {a} to {b}, but the graph has no edge")):
+        check_solution(domain, [skipped, second])
+
+
+def test_a_path_against_a_one_way_aisle_is_found():
+    domain, (first, second), _ = _small()
+    network = domain.layout.layout_network
+    graph = network.graph.to_directed()
+    a, b = first.path[1:3]
+    graph.remove_edge(b, a)
+    domain.layout.layout_network = replace(network, graph=graph, distance_matrix=network.distance_matrix)
+    check_solution(domain, [first, second])
+    graph.add_edge(b, a, weight=1)
+    graph.remove_edge(a, b)
+    with pytest.raises(ValueError, match=re.escape(f"tour 0: the path goes from {a} to {b}")):
+        check_solution(domain, [first, second])
 
 
 def test_wrong_schedules_are_found():
