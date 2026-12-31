@@ -62,14 +62,15 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - The algorithm cards ask only for the data that a router needs. Nearest neighbor can be selected for any layout.
   U-shape has a card and requires `lanes_per_aisle: 2`, Ratliff/Rosenthal requires 1. The data cards have to state
   `lanes_per_aisle`.
-- Ratliff/Rosenthal raises an error for several blocks, for several lanes per aisle, for different distances at the front and at the rear, and
-  if the start and the end are not each connected to one node at the front of the same aisle. Before, the distance
-  could be wrong.
+- Ratliff/Rosenthal raises an error for several blocks, for several lanes per aisle, for different distances at the
+  front and at the rear, and if the start and the end are not at the front of the same aisle. Each of them is the front
+  node of this aisle or is connected only to it. Before, the distance could be wrong.
 
 ### Corrected
 
 - The picker can walk from the depot directly to any aisle that it is connected to. Before, the picker always walked
   to the nearest one first. Results change only if the depot is connected to several aisles.
+- The path of a tour also contains the nodes at which it passes an aisle without picks.
 - Ratliff/Rosenthal counts the distance from the start and the distance to the end. Before, it counted the distance
   to the end twice.
 - `check_solution` accepts layouts in which the nodes have names.
