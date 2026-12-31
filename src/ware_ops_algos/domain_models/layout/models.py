@@ -31,7 +31,7 @@ class LayoutParameters:
     Attributes:
         n_aisles: Number of aisles.
         lanes_per_aisle: Number of lanes in each aisle. It is 1 if the picker reaches both sides from the same
-            node. With 2, each side has its own nodes. In the graph, every lane is an aisle of its own.
+            node. With 2, each side has its own nodes. The nodes of a lane have the same `x`.
         n_pick_locations: Number of storage locations per aisle in each block. It is not compared with the
             graph, because some data sets contain only the locations that are used.
         n_blocks: Number of blocks, arranged one behind the other. Two adjacent blocks share one cross aisle.
@@ -41,8 +41,8 @@ class LayoutParameters:
         dist_top_to_pick_location: Distance from the last storage location of a block to its rear cross
             aisle.
         dist_pick_locations: Distance between adjacent storage locations of an aisle.
-        dist_aisle: Distance between adjacent aisles. With several lanes, it is the distance between the
-            neighboring lanes of two aisles.
+        dist_aisle: Distance between adjacent aisles. With several lanes, it is the distance between the same
+            lanes of adjacent aisles, for example between their left lanes.
         min_aisle_position: Value of `y` at the front cross aisle of the first block. If it is not stated, it
             is `None`, and `cross_aisles` uses 0.
         max_aisle_position: Value of `y` at the rear cross aisle of the last block. If it is not stated, it is
@@ -210,7 +210,7 @@ class LayoutData(BaseDomainObject):
         lanes = parameters.lanes_per_aisle
         if len(aisles) != parameters.n_aisles * lanes:
             raise ValueError(f"the parameters state {parameters.n_aisles} aisles with {lanes} lane(s) each, but the "
-                             f"graph has {len(aisles)} aisles or lanes")
+                             f"graph has {len(aisles)} different values of x")
         for aisle in aisles:
             for name, y in (("front", front), ("rear", rear)):
                 if (aisle, y) not in graph:
@@ -244,14 +244,13 @@ class LayoutData(BaseDomainObject):
         cross_aisle = network.graph.subgraph(
             node for node in network.graph if _is_pair(node) and node[1] == y)
         position = [0]  # along the cross aisle
-        lanes = self.graph_data.lanes_per_aisle
-        for i, (a, b) in enumerate(pairwise(nodes), start=1):
+        for a, b in pairwise(nodes):
             if not nx.has_path(cross_aisle, a, b):
                 raise ValueError(f"aisles {a[0]} and {b[0]} are not connected on the {name} cross aisle")
-            distance = nx.shortest_path_length(cross_aisle, a, b, weight="weight")
-            if i % lanes == 0:  # not between the lanes of one aisle
-                self._compare("dist_aisle", distance, a, b)
-            position.append(position[-1] + distance)
+            position.append(position[-1] + nx.shortest_path_length(cross_aisle, a, b, weight="weight"))
+        lanes = self.graph_data.lanes_per_aisle
+        for i in range(len(nodes) - lanes):  # the same lanes of adjacent aisles
+            self._compare("dist_aisle", position[i + lanes] - position[i], nodes[i], nodes[i + lanes])
 
         distances = network.distance_matrix.loc[nodes, nodes].to_numpy()
         shorter = distances < np.subtract.outer(position, position).T - 1e-6

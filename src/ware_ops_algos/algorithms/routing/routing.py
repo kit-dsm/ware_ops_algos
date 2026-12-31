@@ -177,10 +177,10 @@ class HeuristicRouting(Routing, ABC):
 
     The heuristics assume parallel aisles between a front cross aisle at `min_aisle_position` and a rear
     cross aisle at `max_aisle_position`. The picker reaches the storage locations on both sides of an
-    aisle and can turn around at any position. In a warehouse with two blocks, each aisle is treated as
-    continuous from front to rear, and the middle cross aisle is not used as a separate block boundary.
-    Except for nearest neighbor, the heuristics use it only on the path from the last pick to the end
-    point.
+    aisle and can turn around at any position. With several blocks, an aisle is treated as one long aisle
+    from front to rear. Except for nearest neighbor, the heuristics use the cross aisles in the middle only
+    on the path from the last pick to the end point, and they do not consider one-way aisles, which can
+    cause detours.
 
     The tour starts at `start_node` and reaches the aisles at `closest_node_to_start`. Midpoint and
     Largest gap require this node to be at the front, which is not checked. If it is not at the first
@@ -382,7 +382,8 @@ class MidpointRouting(HeuristicRouting):
     cross aisle and picks in the rear half from the rear cross aisle. If the rear half contains no picks,
     every aisle is entered and left at the front.
 
-    A pick exactly in the middle belongs to the front half. If only one aisle contains picks, the picker
+    The middle is determined by the numbers of the storage locations and not by the distance. A pick exactly
+    in the middle belongs to the front half. If only one aisle contains picks, the picker
     turns around after the last pick.
 
     Hall (1993), as described in Lüke et al. (2024).

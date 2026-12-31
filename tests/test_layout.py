@@ -167,21 +167,25 @@ def test_a_conventional_layout_can_have_further_nodes_with_names():
     _check(layout, route, [(1, 2), (3, 7)])
 
 
-def _two_lanes(n_aisles=2, lanes_per_aisle=2):
+def _two_lanes(lanes_per_aisle=2, dist_aisle=18850):
+    """Two aisles with two lanes each: 3850 between the lanes of an aisle, 15000 to the next aisle."""
     graph = nx.Graph()
-    for x in (0, 1, 5, 6):
-        graph.add_weighted_edges_from([((x, 0), (x, 1), 2), ((x, 1), (x, 2), 2)])
+    for x in range(4):
+        graph.add_weighted_edges_from([((x, 0), (x, 1), 2000), ((x, 1), (x, 2), 2000)])
     for y in (0, 2):
-        graph.add_weighted_edges_from([((0, y), (1, y), 1), ((1, y), (5, y), 4), ((5, y), (6, y), 1)])
-    parameters = LayoutParameters(n_aisles, 1, lanes_per_aisle=lanes_per_aisle, dist_aisle=4)
+        graph.add_weighted_edges_from([((x, y), (x + 1, y), 15000 if x == 1 else 3850) for x in range(3)])
+    parameters = LayoutParameters(2, 1, lanes_per_aisle=lanes_per_aisle, dist_aisle=dist_aisle)
     return LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, (0, 0), (0, 0)), parameters)
 
 
 def test_an_aisle_can_have_two_lanes():
-    layout, nodes = _two_lanes(), [(1, 1), (5, 1)]
+    layout, nodes = _two_lanes(), [(1, 1), (2, 1)]
     _check(layout, UShapeRouting(**layout.router_arguments(), **FULL).solve(batch_at(nodes)).route, nodes)
     with pytest.raises(ValueError, match=r"state 2 aisles with 1 lane\(s\) each, but the graph has 4"):
         _two_lanes(lanes_per_aisle=1)
+    for distance in (3850, 15000):
+        with pytest.raises(ValueError, match=f"state dist_aisle={distance}, but the graph has 18850"):
+            _two_lanes(dist_aisle=distance)
     with pytest.raises(ValueError, match="do not state the distance between the lanes"):
         generate_parallel_aisles(replace(PARAMETERS, lanes_per_aisle=2))
 
