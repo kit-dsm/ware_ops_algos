@@ -191,7 +191,7 @@ def nodes(example):
     layout = example["layout"]
     network = layout.layout_network
     aisles = sorted({x for x, _ in network.graph})
-    front, rear = layout.graph_data.cross_aisles
+    front, rear = layout.layout_parameters.cross_aisles
     columns = {aisle: 250 + 80 * i for i, aisle in enumerate(aisles)}
     rows = {y: 90 + 48 * (rear - y) for y in range(front, rear + 1)}
     rows[network.start_node[1]] = rows[front] + 52
@@ -207,7 +207,7 @@ def nodes(example):
                  (columns[2] + columns[3]) / 2, rows[rear] + 36, "middle"),
         _measure(last + 20, rows[3], last + 20, rows[2], "dist_pick_locations", last + 32,
                  (rows[3] + rows[2]) / 2 + 4),
-        _measure(last + 20, rows[1], last + 20, rows[front] - 4, "dist_bottom_to_pick_location", last + 32,
+        _measure(last + 20, rows[1], last + 20, rows[front] - 4, "dist_front_to_pick_location", last + 32,
                  (rows[1] + rows[front]) / 2 - 6),
     ]
     return _graph("Nodes and distances", layout, columns, rows, 720, notes)
@@ -218,7 +218,7 @@ def explicit(_):
     layout = explicit_layout.explicit_layout()
     network = layout.layout_network
     distances, unit = network.distance_matrix, 38
-    front, rear = layout.graph_data.cross_aisles
+    front, rear = layout.layout_parameters.cross_aisles
     aisles = sorted({x for x, _ in network.graph})
     entry = (aisles[0], front)
     columns = {a: 186 + unit * distances.at[entry, (a, front)] for a in aisles}
@@ -243,7 +243,7 @@ def explicit(_):
 def blocks(_):
     """The layout of two_blocks() in examples/layouts.py."""
     layout = layouts.two_blocks()
-    network, parameters = layout.layout_network, layout.graph_data
+    network, parameters = layout.layout_network, layout.layout_parameters
     height = parameters.n_pick_locations + 1
     columns = {a: 190 + 110 * (a - 1) for a in range(1, parameters.n_aisles + 1)}
     rear = parameters.cross_aisles[1]

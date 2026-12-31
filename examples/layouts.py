@@ -10,7 +10,7 @@ from ware_ops_algos.domain_models import (
 def two_blocks() -> LayoutData:
     parameters = LayoutParameters(
         n_aisles=3, n_pick_locations=2, n_blocks=2, dist_aisle=3, dist_pick_locations=2,
-        dist_bottom_to_pick_location=1, dist_top_to_pick_location=1)
+        dist_front_to_pick_location=1, dist_rear_to_pick_location=1)
     graph = generate_parallel_aisles(parameters)
     depot = (2, -1)  # in front of the aisle in the middle
     graph.add_edge(depot, (2, 0), weight=1)
@@ -21,7 +21,7 @@ def two_blocks() -> LayoutData:
 def start_at_any_aisle() -> LayoutData:
     parameters = LayoutParameters(
         n_aisles=4, n_pick_locations=4, dist_aisle=3, dist_pick_locations=1,
-        dist_bottom_to_pick_location=1, dist_top_to_pick_location=1)
+        dist_front_to_pick_location=1, dist_rear_to_pick_location=1)
     graph = generate_parallel_aisles(parameters).to_directed()
     for aisle in range(1, 5):
         graph.add_edge("start", (aisle, 0), weight=0)

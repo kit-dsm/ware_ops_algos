@@ -24,7 +24,7 @@ STOCK = [
 ]
 
 ORDER_POSITIONS = [
-    OrderPosition(order_number=1, article_id=i, amount=1)
+    OrderPosition(order_id=1, article_id=i, amount=1)
     for i in range(1, 13)
 ]
 
@@ -35,14 +35,14 @@ def batch():
     order = Order(order_id=1, order_positions=ORDER_POSITIONS)
     orders = OrdersDomain(OrderType.STANDARD, orders=[order])
     ia_sol = GreedyItemAssignment(storage).solve(orders.orders)
-    return BatchObject(0, ia_sol.resolved_orders)
+    return BatchObject(0, ia_sol.warehouse_orders)
 
 
 def test_rr_reconstructed_tour_has_the_same_distance_and_all_picks(batch):
     """The DP objective must be executable as a route through every picked node."""
     parameters = LayoutParameters(
         n_aisles=6, n_pick_locations=15, dist_aisle=2, dist_pick_locations=1,
-        dist_bottom_to_pick_location=1, dist_top_to_pick_location=1)
+        dist_front_to_pick_location=1, dist_rear_to_pick_location=1)
     graph = generate_parallel_aisles(parameters)
     graph.add_edge((0, -1), (1, 0), weight=1)
     graph.add_edge((0, -2), (1, 0), weight=1)

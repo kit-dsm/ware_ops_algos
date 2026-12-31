@@ -8,7 +8,7 @@ from example_warehouse import START, Warehouse
 
 from ware_ops_algos.algorithms import (
     GreedyItemAssignment, MinMaxItemAssignment, MinMinItemAssignment, NearestNeighborItemAssignment,
-    NearestNeighbourhoodRouting, SinglePositionItemAssignment,
+    NearestNeighborRouting, SinglePosItemAssignment,
 )
 from ware_ops_algos.domain_models import (
     LayoutData, LayoutNetwork, LayoutType, Location, Order, OrderPosition, Stock, StorageLocations, StorageType,
@@ -16,7 +16,7 @@ from ware_ops_algos.domain_models import (
 
 ASSIGNMENTS = pytest.mark.parametrize("assignment", [
     GreedyItemAssignment, NearestNeighborItemAssignment, MinMinItemAssignment, MinMaxItemAssignment,
-    SinglePositionItemAssignment])
+    SinglePosItemAssignment])
 NODES = [(0, 0), (1, 1), (1, 2)]
 
 
@@ -30,8 +30,8 @@ def _solver(assignment, amounts):
     graph.add_nodes_from(NODES)
     options = {
         GreedyItemAssignment: {},
-        SinglePositionItemAssignment: dict(
-            routing_class=NearestNeighbourhoodRouting,
+        SinglePosItemAssignment: dict(
+            routing_class=NearestNeighborRouting,
             layout=LayoutData(LayoutType.UNCONVENTIONAL, LayoutNetwork(graph, (0, 0), (0, 0), distances))),
     }.get(assignment, dict(distance_matrix=distances, start_node=(0, 0)))
     return assignment(storage, **options)
@@ -39,12 +39,12 @@ def _solver(assignment, amounts):
 
 def _order(order_id, *amounts):
     return Order(order_id=order_id, order_positions=[
-        OrderPosition(order_number=order_id, article_id=7, amount=amount) for amount in amounts])
+        OrderPosition(order_id=order_id, article_id=7, amount=amount) for amount in amounts])
 
 
 def _assign(assignment, *amounts):
     """One order, and 4 pieces at each of two locations."""
-    return _solver(assignment, (4, 4)).solve([_order(1, *amounts)]).resolved_orders[0].pick_positions
+    return _solver(assignment, (4, 4)).solve([_order(1, *amounts)]).warehouse_orders[0].pick_positions
 
 
 @ASSIGNMENTS
@@ -60,8 +60,8 @@ def test_single_position_picks_from_two_identical_stock_entries():
     storage = StorageLocations(StorageType.SCATTERED, [
         Stock(Location((2, 2)), article_id=1, amount=1) for _ in range(2)])
     order = Order(order_id=1, order_positions=[OrderPosition(1, 1, 2)])
-    picks = SinglePositionItemAssignment(
-        storage, NearestNeighbourhoodRouting, warehouse.layout).solve([order]).resolved_orders[0].pick_positions
+    picks = SinglePosItemAssignment(
+        storage, NearestNeighborRouting, warehouse.layout).solve([order]).warehouse_orders[0].pick_positions
     assert [(pick.pick_node, pick.amount) for pick in picks] == [((2, 2), 1), ((2, 2), 1)]
 
 
@@ -85,7 +85,7 @@ def test_nearest_neighbor_goes_to_the_nearest_article_of_the_order(articles):
         Stock(Location((1, 5)), article_id=2, amount=1)])
     order = Order(order_id=1, order_positions=[OrderPosition(1, article, 1) for article in articles])
     picks = NearestNeighborItemAssignment(
-        storage, warehouse.matrix, START).solve([order]).resolved_orders[0].pick_positions
+        storage, warehouse.matrix, START).solve([order]).warehouse_orders[0].pick_positions
     tour = [START, *(pick.pick_node for pick in picks), START]
     assert tour == [START, (1, 5), (1, 7), START]
     assert sum(map(warehouse.distance, tour, tour[1:])) == 16
@@ -98,7 +98,7 @@ def test_orders_share_the_stock(assignment, stock, amounts):
     solver = _solver(assignment, stock)
     orders = [_order(number, amount) for number, amount in enumerate(amounts)]
     before = copy.deepcopy((solver.storage_locations, orders))
-    first = solver.solve(orders).resolved_orders
+    first = solver.solve(orders).warehouse_orders
     assert [sum(pick.amount for pick in order.pick_positions) for order in first] == list(amounts)
     taken = Counter()
     for order in first:
@@ -108,7 +108,7 @@ def test_orders_share_the_stock(assignment, stock, amounts):
     assert taken == dict(zip(NODES[1:], stock))
     # Nothing that was passed in changes, so a second call gives the same result.
     assert (solver.storage_locations, orders) == before
-    assert solver.solve(orders).resolved_orders == first
+    assert solver.solve(orders).warehouse_orders == first
 
 
 @ASSIGNMENTS
@@ -122,6 +122,6 @@ def test_missing_stock_of_all_orders_is_an_error(assignment):
 
 def test_greedy_uses_the_current_stock():
     """After the first order, 3 pieces are left at the first location and 4 at the second."""
-    first, second = _solver(GreedyItemAssignment, (5, 4)).solve([_order(1, 2), _order(2, 1)]).resolved_orders
+    first, second = _solver(GreedyItemAssignment, (5, 4)).solve([_order(1, 2), _order(2, 1)]).warehouse_orders
     assert [(pick.pick_node, pick.amount) for pick in first.pick_positions] == [((1, 1), 2)]
     assert [(pick.pick_node, pick.amount) for pick in second.pick_positions] == [((1, 2), 1)]

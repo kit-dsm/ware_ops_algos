@@ -39,7 +39,7 @@ class RoutingBatchingAssigning(Routing, ABC):
         self.list_item_pick_locations = None
         self.list_item_numbers = None
         self.list_item_amounts = None
-        self.list_order_numbers = None
+        self.list_order_ids = None
 
         self.x_start = None  # Start decision variables
         self.x_end = None  # End decision variables
@@ -53,7 +53,7 @@ class RoutingBatchingAssigning(Routing, ABC):
         self.C_max_p = None  # Maximum completion time per picker
 
         self.range_item_number = None  # Range of item numbers
-        self.set_order_numbers = None  # Set of order numbers
+        self.set_order_ids = None  # Set of order numbers
         self.set_batch_numbers = None  # Set of batch numbers
 
         self.time_limit = time_limit
@@ -111,13 +111,13 @@ class RoutingBatchingAssigning(Routing, ABC):
                 break
 
 
-class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
+class CombinedBatchingRouting(RoutingBatchingAssigning):
     """
     Exact MIP for the joint Order-Batching and Picker-Routing Problem (OBRP)
     with homogeneous pickers.
     """
 
-    algo_name = "ExactCombinedBatchingRouting"
+    algo_name = "CombinedBatchingRouting"
 
     def __init__(self, layout: LayoutData, pick_cart: PickCart, time_limit: int | None = None, **kwargs):
         super().__init__(layout, pick_cart, time_limit, **kwargs)
@@ -174,10 +174,10 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
         self.list_item_pick_locations = [item.pick_node for item in self.pick_list]
         self.list_item_numbers = [item.article_id for item in self.pick_list]
         self.list_item_amounts = [item.amount for item in self.pick_list]
-        self.list_order_numbers = [item.order_number for item in self.pick_list]
+        self.list_order_ids = [item.order_id for item in self.pick_list]
 
-        self.set_order_numbers = sorted(set(self.list_order_numbers))
-        self.set_batch_numbers = range(len(self.set_order_numbers))
+        self.set_order_ids = sorted(set(self.list_order_ids))
+        self.set_batch_numbers = range(len(self.set_order_ids))
 
         self.len_item_numbers = len(self.list_item_numbers)
         self.range_item_number = range(self.len_item_numbers)
@@ -187,16 +187,16 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
         # Total size per order: s_o
         df = pd.DataFrame(
             [
-                {"order_number": item.order_number, "amount": item.amount}
+                {"order_id": item.order_id, "amount": item.amount}
                 for item in self.pick_list
             ]
         )
-        self.s_o = df.groupby("order_number")["amount"].sum().to_dict()
+        self.s_o = df.groupby("order_id")["amount"].sum().to_dict()
 
         # Items belonging to each order
         self.items_of_order: dict[int, list[int]] = {}
         for i in self.range_item_number:
-            o = self.list_order_numbers[i]
+            o = self.list_order_ids[i]
             self.items_of_order.setdefault(o, []).append(i)
 
     def _set_decision_variables(self):
@@ -211,7 +211,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
 
         # Order → batch assignment
         self.y = self.mdl.addVars(
-            self.set_order_numbers, B, vtype=GRB.BINARY, name="y",
+            self.set_order_ids, B, vtype=GRB.BINARY, name="y",
         )
 
         # Item → batch assignment (linked to y)
@@ -253,7 +253,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
     def _set_constraints(self):
         I = self.range_item_number
         B = self.set_batch_numbers
-        O = self.set_order_numbers
+        O = self.set_order_ids
         n = self.len_item_numbers
 
         # (1) Each order assigned to exactly one batch
@@ -361,7 +361,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
                 self._construct_nodes(b)
 
                 batch_order_ids = [
-                    o for o in self.set_order_numbers
+                    o for o in self.set_order_ids
                     if self.y[o, b].X > 0.5
                 ]
                 batch_distance = self._compute_batch_distance(b)

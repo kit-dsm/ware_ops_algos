@@ -58,7 +58,7 @@ batching = OrderNrFifoBatching(
     pick_cart=domain.resources.pick_cart,
     articles=domain.articles,
 )
-batching_solution = batching.solve(assignment_solution.resolved_orders)
+batching_solution = batching.solve(assignment_solution.warehouse_orders)
 ```
 
 ## Extending the algorithm repository

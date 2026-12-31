@@ -71,7 +71,7 @@ Nearest neighbor
    .. image:: _generated/nearest_neighbor.svg
       :alt: Tour of Nearest neighbor in the example
 
-   .. autoclass:: ware_ops_algos.algorithms.routing.routing.NearestNeighbourhoodRouting
+   .. autoclass:: ware_ops_algos.algorithms.routing.routing.NearestNeighborRouting
       :no-members:
 
 Aisles with two lanes
@@ -79,7 +79,7 @@ Aisles with two lanes
 
 U-shape applies to aisles in which the picker reaches only one side at a time. The graph contains a
 separate lane for each side of an aisle. A lane consists of the nodes with the same x coordinate, from
-``min_aisle_position`` at the front to ``max_aisle_position`` at the rear, and each storage location is a
+``front_cross_aisle`` at the front to ``rear_cross_aisle`` at the rear, and each storage location is a
 node of the lane on its side. ``LayoutParameters`` states this with ``lanes_per_aisle=2``. The lanes are connected
 only at the cross aisles, which can also be in the middle if there are several blocks. The picker can therefore
 change to the other side only there and not within the aisle, and the way is as long as the edge between the lanes.
@@ -115,7 +115,7 @@ Ratliff/Rosenthal
 Scattered Ratliff/Rosenthal
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. autoclass:: ware_ops_algos.algorithms.routing.routing.RatliffRosenthalScatteredRouting
+.. autoclass:: ware_ops_algos.algorithms.routing.routing.RatliffRosenthalRoutingNF
    :no-members:
 
 Traveling salesman problem

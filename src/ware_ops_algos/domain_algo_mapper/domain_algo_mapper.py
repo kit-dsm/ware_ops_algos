@@ -60,7 +60,7 @@ class ConstraintEvaluator:
         return False
 
 
-class DomainAlgorithmMapper:
+class DomainAlgoMapper:
     """
     Maps which algorithm are feasible for a given warehouse problem instance.
 
@@ -75,7 +75,7 @@ class DomainAlgorithmMapper:
             "batching": ["order_batching", "wave_planning"]
         }
 
-        mapper = DomainAlgorithmMapper(subproblems)
+        mapper = DomainAlgoMapper(subproblems)
         feasible_algos = mapper.filter(all_algorithms, warehouse_instance)
     """
 

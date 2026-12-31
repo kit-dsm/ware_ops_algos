@@ -10,7 +10,7 @@ from layouts import own_layout, two_blocks
 import ware_ops_algos.algorithms as algorithms
 from ware_ops_algos.algorithms import BatchObject, PickPosition, WarehouseOrder
 from ware_ops_algos.algorithms.algorithm_cards import load_packaged_algo_cards
-from ware_ops_algos.domain_algo_mapper.domain_algo_mapper import DomainAlgorithmMapper
+from ware_ops_algos.domain_algo_mapper.domain_algo_mapper import DomainAlgoMapper
 from ware_ops_algos.domain_models import (
     DimensionType, LayoutData, LayoutNetwork, LayoutParameters, LayoutType, Location, OrderPosition,
     PickCart, Stock, StorageLocations, StorageType,
@@ -19,8 +19,8 @@ from ware_ops_algos.domain_models import (
 CARDS = {card.implementation["class_name"]: card for card in load_packaged_algo_cards()
          if card.problem_type in ("routing", "batching_routing")}
 PARALLEL = {"SShapeRouting", "ReturnRouting", "MidpointRouting", "LargestGapRouting"}
-ANY = {"NearestNeighbourhoodRouting", "ExactTSPRoutingDistance", "ExactCombinedBatchingRouting"}
-RATLIFF_ROSENTHAL = {"RatliffRosenthalRouting", "RatliffRosenthalScatteredRouting"}
+ANY = {"NearestNeighborRouting", "ExactTSPRoutingDistance", "CombinedBatchingRouting"}
+RATLIFF_ROSENTHAL = {"RatliffRosenthalRouting", "RatliffRosenthalRoutingNF"}
 
 
 def _lanes(n_blocks, lanes_per_aisle, n_lanes=6):
@@ -35,7 +35,7 @@ def _lanes(n_blocks, lanes_per_aisle, n_lanes=6):
     graph.add_edge("depot", (1, 0), weight=1)
     parameters = LayoutParameters(
         n_aisles=n_lanes // lanes_per_aisle, n_pick_locations=2, n_blocks=n_blocks, lanes_per_aisle=lanes_per_aisle,
-        dist_aisle=7, dist_pick_locations=1, dist_bottom_to_pick_location=1, dist_top_to_pick_location=1)
+        dist_aisle=7, dist_pick_locations=1, dist_front_to_pick_location=1, dist_rear_to_pick_location=1)
     return LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, "depot", "depot"), parameters)
 
 
@@ -51,22 +51,22 @@ LAYOUTS = {
 
 def _accepts(card, layout):
     features = layout.get_features()
-    if "dist_bottom_to_pick_location" in features:  # the cards still have the previous name
-        features["dist_aisle_location"] = features["dist_bottom_to_pick_location"]
-    return DomainAlgorithmMapper({})._check_domain_requirements(
+    if "dist_front_to_pick_location" in features:  # the cards still have the previous name
+        features["dist_aisle_location"] = features["dist_front_to_pick_location"]
+    return DomainAlgoMapper({})._check_domain_requirements(
         "layout", {"type": layout.get_type_value(), "features": features}, card.requirements["layout"])
 
 
 def _solve(name, layout, nodes):
     router = getattr(algorithms, name)
-    if name == "RatliffRosenthalScatteredRouting":
+    if name == "RatliffRosenthalRoutingNF":
         stock = [Stock(Location(node), i, 1) for i, node in enumerate(nodes)]
         return router(layout, StorageLocations(StorageType.SCATTERED, stock)).solve(
             [OrderPosition(1, i, 1) for i in range(len(nodes))]).route
     order = WarehouseOrder(1, pick_positions=tuple(
         PickPosition(1, i, Location(node), 1) for i, node in enumerate(nodes)))
     full = dict(gen_tour=True, gen_item_sequence=True)
-    if name == "ExactCombinedBatchingRouting":
+    if name == "CombinedBatchingRouting":
         return router(layout, PickCart([DimensionType.ITEMS], [9]), **full).solve([order]).route
     return router(layout, **full).solve(BatchObject(0, [order])).route
 
@@ -106,7 +106,7 @@ def test_the_card_and_the_router_agree(router, name):
         assert _is_valid(route, layout, nodes)
 
 
-@pytest.mark.parametrize("router", sorted(set(CARDS) - {"RatliffRosenthalScatteredRouting"}))  # it returns no path
+@pytest.mark.parametrize("router", sorted(set(CARDS) - {"RatliffRosenthalRoutingNF"}))  # it returns no path
 @pytest.mark.parametrize(("name", "layout", "nodes"), [
     ("first and last aisle", _lanes(1, 1), [(1, 1), (6, 2)]),
     ("every second aisle", _lanes(1, 1), [(1, 2), (3, 1), (3, 2), (5, 2)]),

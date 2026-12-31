@@ -20,8 +20,8 @@ def _checker(box_can_mix_orders=True):
 def test_an_article_from_two_locations_is_weighed_once():
     storage = StorageLocations(StorageType.SCATTERED, [
         Stock(Location((1, y)), article_id=2, amount=4) for y in (1, 2)])
-    order = Order(order_id=1, order_positions=[OrderPosition(order_number=1, article_id=2, amount=8)])
-    resolved = GreedyItemAssignment(storage).solve([order]).resolved_orders
+    order = Order(order_id=1, order_positions=[OrderPosition(order_id=1, article_id=2, amount=8)])
+    resolved = GreedyItemAssignment(storage).solve([order]).warehouse_orders
     assert [pick.amount for pick in resolved[0].pick_positions] == [4, 4]
     assert _checker().orders_fit(resolved)
 
@@ -29,5 +29,5 @@ def test_an_article_from_two_locations_is_weighed_once():
 @pytest.mark.parametrize("box_can_mix_orders", [True, False])
 @pytest.mark.parametrize(("article_id", "amount", "fits"), [(1, 1, False), (3, 2, True)])
 def test_a_piece_has_to_fit_into_one_box(box_can_mix_orders, article_id, amount, fits):
-    pick = PickPosition(order_number=1, article_id=article_id, location=Location((1, 1)), amount=amount)
+    pick = PickPosition(order_id=1, article_id=article_id, location=Location((1, 1)), amount=amount)
     assert _checker(box_can_mix_orders).orders_fit([WarehouseOrder(1, pick_positions=(pick,))]) == fits

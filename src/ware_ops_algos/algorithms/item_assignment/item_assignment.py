@@ -48,13 +48,12 @@ class ItemAssignment(Algorithm[list[Order], ItemAssignmentSolution]):
             stock.take(picks)
             warehouse_orders.append(WarehouseOrder(
                 order_id=order.order_id,
-                parent_order_id=order.parent_order_id,
                 due_date=order.due_date,
                 order_date=order.order_date,
                 pick_positions=picks,
             ))
 
-        return ItemAssignmentSolution(resolved_orders=warehouse_orders)
+        return ItemAssignmentSolution(warehouse_orders=warehouse_orders)
 
     @abstractmethod
     def _select_for_order(self, order: Order, locations: dict[int, list[Stock]]) -> list[PickPosition]:
@@ -91,7 +90,7 @@ class GreedyItemAssignment(ItemAssignment):
 
                 pick_qty = min(remaining, loc.amount)
                 resolved.append(PickPosition(
-                    order_number=pos.order_number,
+                    order_id=pos.order_id,
                     article_id=pos.article_id,
                     location=loc.location,
                     amount=pick_qty,
@@ -144,7 +143,7 @@ class NearestNeighborItemAssignment(ItemAssignment):
             pick_qty = min(remaining[nearest.article_id], nearest.amount)
 
             resolved.append(PickPosition(
-                order_number=pos.order_number,
+                order_id=pos.order_id,
                 article_id=pos.article_id,
                 location=nearest.location,
                 amount=pick_qty,
@@ -235,7 +234,7 @@ class PriorityItemAssignment(ItemAssignment):
                 continue
             for loc, pick_qty in locs_and_qtys:
                 pick_positions.append(PickPosition(
-                    order_number=order_pos.order_number,
+                    order_id=order_pos.order_id,
                     article_id=sku,
                     location=loc.location,
                     amount=pick_qty,
@@ -245,7 +244,7 @@ class PriorityItemAssignment(ItemAssignment):
         return pick_positions
 
 
-class SinglePositionItemAssignment(PriorityItemAssignment):
+class SinglePosItemAssignment(PriorityItemAssignment):
     algo_name = "SPIA"
 
     def __init__(self,
@@ -308,7 +307,7 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
     def _calc_tour_length(self, pick_positions: list[PickPosition]) -> float:
         if not pick_positions:
             return float('inf')
-        order = WarehouseOrder(pick_positions[0].order_number, pick_positions=tuple(pick_positions))
+        order = WarehouseOrder(pick_positions[0].order_id, pick_positions=tuple(pick_positions))
         return self._router.solve(BatchObject(batch_id=0, orders=[order])).route.distance
 
 

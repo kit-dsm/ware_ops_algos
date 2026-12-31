@@ -8,7 +8,7 @@ from typing import Generic, TypeVar, Optional, NamedTuple, Deque
 import time
 import logging
 
-from ware_ops_algos.domain_models import Location, Order, ResolvedOrderPosition, OrderPosition
+from ware_ops_algos.domain_models import Location, Order, OrderPosition
 
 I = TypeVar("I")  # input type
 O = TypeVar("O")  # output type
@@ -26,14 +26,14 @@ class PickPosition:
     """Items of one article that are picked for one order at one storage location.
 
     Attributes:
-        order_number: The `order_id` of the order.
+        order_id: Identifier of the order.
         article_id: Identifier of the article.
         location: The storage location.
         amount: Number of items that are picked at this location. If an order requests more, the other items
             are in further pick positions.
         article_name: Name for display. It is not used by the algorithms.
     """
-    order_number: int
+    order_id: int
     article_id: int
     location: Location
     amount: int
@@ -56,7 +56,6 @@ class WarehouseOrder:
         pick_positions: Picks of the order.
     """
     order_id: int
-    parent_order_id: Optional[int] = None
     due_date: Optional[float] = None
     order_date: Optional[float] = None
     pick_positions: tuple[PickPosition, ...] = ()
@@ -78,7 +77,7 @@ class BatchObject:
         return [pp for o in self.orders for pp in o.pick_positions]
 
     @property
-    def order_numbers(self) -> frozenset[int]:
+    def order_ids(self) -> frozenset[int]:
         return frozenset(o.order_id for o in self.orders)
 
     @property
@@ -147,8 +146,8 @@ class Route:
         return self.batch.arrival_time
 
     @property
-    def order_numbers(self) -> frozenset[int]:
-        return self.batch.order_numbers
+    def order_ids(self) -> frozenset[int]:
+        return self.batch.order_ids
 
 
 @dataclass(frozen=True)
@@ -166,7 +165,6 @@ class Job:
     route: Route
     release_time: float
     due_date: float
-    batch: Optional[BatchObject] = None
 
     @property
     def n_picks(self) -> int:
@@ -178,8 +176,8 @@ class Job:
         return self.route.distance
 
     @property
-    def order_numbers(self) -> frozenset[int]:
-        return self.route.order_numbers
+    def order_ids(self) -> frozenset[int]:
+        return self.route.order_ids
 
 
 @dataclass(frozen=True)
@@ -212,13 +210,13 @@ class ScheduledJob:
         return self.end_time <= self.job.due_date
 
     @property
-    def order_numbers(self) -> frozenset[int]:
-        return self.job.order_numbers
+    def order_ids(self) -> frozenset[int]:
+        return self.job.order_ids
 
 
 @dataclass
 class ItemAssignmentSolution(AlgorithmSolution):
-    resolved_orders: list[WarehouseOrder] = field(default_factory=list)
+    warehouse_orders: list[WarehouseOrder] = field(default_factory=list)
 
 @dataclass
 class BatchingState:

@@ -47,14 +47,14 @@ def test_greedy_assignment_resolves_a_physical_pick_node():
         orders=[
             Order(
                 order_id=1,
-                order_positions=[OrderPosition(order_number=1, article_id=7, amount=1)],
+                order_positions=[OrderPosition(order_id=1, article_id=7, amount=1)],
             )
         ],
     )
 
     solution = GreedyItemAssignment(storage).solve(orders.orders)
 
-    assert solution.resolved_orders[0].pick_positions[0].pick_node == (2, 4)
+    assert solution.warehouse_orders[0].pick_positions[0].pick_node == (2, 4)
 
 
 def test_every_algorithm_card_names_an_existing_class():

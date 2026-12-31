@@ -7,7 +7,7 @@ from gurobipy import GRB
 from test_router_distances import Warehouse
 
 from ware_ops_algos.algorithms import (
-    BatchObject, ExactCombinedBatchingRouting, ExactTSPRoutingDistance, PickPosition, WarehouseOrder,
+    BatchObject, CombinedBatchingRouting, ExactTSPRoutingDistance, PickPosition, WarehouseOrder,
 )
 from ware_ops_algos.algorithms.routing.routing import check_solved
 from ware_ops_algos.domain_models import DimensionType, Location, PickCart
@@ -19,23 +19,23 @@ def _solve(router, nodes=NODES, capacity=4, **arguments):
     """Every order has two pieces at two locations."""
     picks = [PickPosition(i // 2, i, Location(node), 1) for i, node in enumerate(nodes)]
     orders = [WarehouseOrder(i, pick_positions=tuple(picks[2 * i:2 * i + 2])) for i in range(len(picks) // 2)]
-    if router is ExactCombinedBatchingRouting:
+    if router is CombinedBatchingRouting:
         arguments["pick_cart"] = PickCart([DimensionType.ITEMS], [capacity])
     solver = router(Warehouse(3, 4).layout, gen_item_sequence=True, **arguments)
-    return solver.solve(orders if router is ExactCombinedBatchingRouting else BatchObject(0, orders))
+    return solver.solve(orders if router is CombinedBatchingRouting else BatchObject(0, orders))
 
 
 def test_no_tour_exists():
     with pytest.raises(RuntimeError, match="no solution exists"):
         _solve(ExactTSPRoutingDistance, nodes=[])
     with pytest.raises(RuntimeError, match="no solution exists"):
-        _solve(ExactCombinedBatchingRouting, capacity=1)
+        _solve(CombinedBatchingRouting, capacity=1)
 
 
 def test_solutions_in_time_are_optimal():
     tour = _solve(ExactTSPRoutingDistance)
     assert (tour.route.distance, tour.time_limit_reached) == (22, False)
-    tours = _solve(ExactCombinedBatchingRouting, time_limit=60)
+    tours = _solve(CombinedBatchingRouting, time_limit=60)
     assert sum(len(route.batch.orders) for route in tours.routes) == 3
     assert not tours.time_limit_reached
 

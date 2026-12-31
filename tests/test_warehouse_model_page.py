@@ -11,7 +11,7 @@ from drawings import PICK, steps
 from example_warehouse import batch_at, example
 
 from ware_ops_algos.algorithms import (
-    LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting, ReturnRouting,
+    LargestGapRouting, MidpointRouting, NearestNeighborRouting, ReturnRouting,
     SShapeRouting,
 )
 
@@ -64,7 +64,7 @@ def test_goods_have_the_same_color_in_all_drawings(two_orders):
 
 
 @pytest.mark.parametrize("router", [
-    SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighbourhoodRouting])
+    SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighborRouting])
 def test_the_heuristics_accept_the_layout_from_nodes_and_arcs(router):
     layout = explicit_layout.explicit_layout()
     network = layout.layout_network
