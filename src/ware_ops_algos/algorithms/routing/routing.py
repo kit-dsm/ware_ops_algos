@@ -248,14 +248,7 @@ class HeuristicRouting(Routing, ABC):
             current_source = self._walk_to_target_and_pick(current_source, target_y_values, walking_up)
         else:
             # Stay on the same cross-aisle (same y), just change x
-            target = (aisle_to_visit, current_source[1])
-
-            # Bypass predecessor matrix - direct edge only
-            if self.gen_tour:
-                self.nodes.append(RouteNode(current_source, NodeType.ROUTE))
-            # self.distance += self.distance_matrix.at[current_source, target]
-            self.distance += self._get_distance(current_source, target)
-            current_source = target
+            current_source = self._walk_to_target(current_source, (aisle_to_visit, current_source[1]))
 
         return current_source
 
@@ -1015,8 +1008,8 @@ class RatliffRosenthalRouting(Routing):
     The method requires a warehouse with one block and one lane per aisle. The aisles are numbered from 1 to `n_aisles` and the
     storage locations of each aisle from 1 to `n_pick_locations`. Adjacent aisles have the same distance
     everywhere, as do adjacent storage locations. The length of the tour is calculated from these
-    distances and not from the graph. The start and the end are each connected to one node, at the front of
-    the same aisle. An error names the problem if the layout does not meet these conditions.
+    distances and not from the graph. The start and the end are at the front of
+    the same aisle: each of them is the front node of this aisle or is connected only to it. An error names the problem if the layout does not meet these conditions.
 
     The sequence of the picks is returned only together with the path.
 
@@ -1047,19 +1040,28 @@ class RatliffRosenthalRouting(Routing):
         self.depot, self.dist_depot = self._find_depot()
 
     def _find_depot(self) -> tuple[tuple, float]:
-        """The node at the front to which the start and the end are connected, and the length of both edges."""
+        """The node at the front where the tours enter and leave the aisles, and its distance from the start and to
+        the end together. The start and the end are this node or are connected to it."""
         graph = self.layout.layout_network.graph
         leaving = graph[self.start_node]
         arriving = graph.pred[self.end_node] if graph.is_directed() else graph[self.end_node]
-        for name, neighbors in (("start", leaving), ("end", arriving)):
-            if len(neighbors) != 1:
-                raise ValueError(f"{type(self).__name__} needs a {name} that is connected to one node, "
-                                 f"not to {len(neighbors)}")
-        (entry, first), (exit_, last) = *leaving.items(), *arriving.items()
+        (entry, first), (exit_, last) = (self._find_entry("start", self.start_node, leaving),
+                                         self._find_entry("end", self.end_node, arriving))
         if entry != exit_ or not isinstance(entry, tuple) or entry[1] != self.min_aisle_position:
             raise ValueError(f"{type(self).__name__} needs a start and an end at the front of the same aisle, "
-                             f"but they are connected to {entry} and {exit_}")
-        return entry, first["weight"] + last["weight"]
+                             f"but the tours start at {entry} and end at {exit_}")
+        return entry, first + last
+
+    def _find_entry(self, name: str, node: Hashable, neighbors) -> tuple[Hashable, float]:
+        """The node itself if it is at the front of an aisle, otherwise the one node that it is connected to."""
+        at_the_front = isinstance(node, tuple) and node[1] == self.min_aisle_position
+        if at_the_front and (node[0], self.max_aisle_position) in self.node_to_idx:
+            return node, 0
+        if len(neighbors) != 1:
+            raise ValueError(f"{type(self).__name__} needs a {name} that is connected to one node, "
+                             f"not to {len(neighbors)}")
+        [(neighbor, edge)] = neighbors.items()
+        return neighbor, edge["weight"]
 
     def _run(self, input_data: list[PickPosition]):
         """ Entry point for solving the routing problem. """

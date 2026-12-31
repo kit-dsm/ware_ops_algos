@@ -23,17 +23,19 @@ ANY = {"NearestNeighbourhoodRouting", "ExactTSPRoutingDistance", "ExactCombinedB
 RATLIFF_ROSENTHAL = {"RatliffRosenthalRouting", "RatliffRosenthalScatteredRouting"}
 
 
-def _two_lanes(n_blocks=1):
-    """Two aisles with two lanes each and two storage locations per lane and block."""
+def _lanes(n_blocks, lanes_per_aisle, n_lanes=6):
+    """Parallel lanes with two storage locations per lane and block. The lanes of an aisle are 2 apart, the aisles 7."""
     graph, rear = nx.Graph(), 3 * n_blocks
-    for x in range(1, 5):
+    for x in range(1, n_lanes + 1):
         graph.add_edges_from([((x, y), (x, y + 1)) for y in range(rear)], weight=1)
     for y in range(0, rear + 1, 3):
-        graph.add_weighted_edges_from([((x, y), (x + 1, y), 5 if x == 2 else 2) for x in range(1, 4)])
+        graph.add_weighted_edges_from(
+            ((x, y), (x + 1, y), 2 if lanes_per_aisle == 2 and x % 2 else 5 if lanes_per_aisle == 2 else 7)
+            for x in range(1, n_lanes))
     graph.add_edge("depot", (1, 0), weight=1)
     parameters = LayoutParameters(
-        n_aisles=2, n_pick_locations=2, n_blocks=n_blocks, lanes_per_aisle=2, dist_aisle=7, dist_pick_locations=1,
-        dist_bottom_to_pick_location=1, dist_top_to_pick_location=1)
+        n_aisles=n_lanes // lanes_per_aisle, n_pick_locations=2, n_blocks=n_blocks, lanes_per_aisle=lanes_per_aisle,
+        dist_aisle=7, dist_pick_locations=1, dist_bottom_to_pick_location=1, dist_top_to_pick_location=1)
     return LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, "depot", "depot"), parameters)
 
 
@@ -41,8 +43,8 @@ def _two_lanes(n_blocks=1):
 LAYOUTS = {
     "one block": (Warehouse(4, 4).layout, [(1, 3), (2, 1), (4, 4)], PARALLEL | ANY | RATLIFF_ROSENTHAL),
     "two blocks": (two_blocks(), [(1, 2), (2, 4), (3, 5)], PARALLEL | ANY),
-    "two lanes": (_two_lanes(), [(1, 2), (2, 1), (4, 2)], PARALLEL | ANY | {"UShapeRouting"}),
-    "two blocks, two lanes": (_two_lanes(2), [(1, 2), (2, 5), (4, 4)], PARALLEL | ANY | {"UShapeRouting"}),
+    "two lanes": (_lanes(1, 2), [(1, 2), (2, 1), (4, 2)], PARALLEL | ANY | {"UShapeRouting"}),
+    "two blocks, two lanes": (_lanes(2, 2), [(1, 2), (2, 5), (4, 4)], PARALLEL | ANY | {"UShapeRouting"}),
     "own layout": (own_layout(), ["shelf 1", "shelf 2"], ANY),
 }
 
@@ -79,6 +81,11 @@ def _is_valid(route, layout, nodes):
             and length == pytest.approx(route.distance))
 
 
+def _follows_the_edges(route, layout):
+    graph = layout.layout_network.graph
+    return all(a == b or graph.has_edge(a, b) for a, b in pairwise(route.path))
+
+
 def test_every_router_with_a_card_is_tested():
     assert set(CARDS) == PARALLEL | ANY | RATLIFF_ROSENTHAL | {"UShapeRouting"}
 
@@ -97,3 +104,24 @@ def test_the_card_and_the_router_agree(router, name):
         assert f"{router} needs" in str(error)
     else:
         assert _is_valid(route, layout, nodes)
+
+
+@pytest.mark.parametrize("router", sorted(set(CARDS) - {"RatliffRosenthalScatteredRouting"}))  # it returns no path
+@pytest.mark.parametrize(("name", "layout", "nodes"), [
+    ("first and last aisle", _lanes(1, 1), [(1, 1), (6, 2)]),
+    ("every second aisle", _lanes(1, 1), [(1, 2), (3, 1), (3, 2), (5, 2)]),
+    ("only the front half", _lanes(1, 1), [(2, 1), (5, 1)]),
+    ("only the rear half", _lanes(1, 1), [(1, 2), (4, 2), (6, 2)]),
+    ("three blocks", _lanes(3, 1), [(1, 2), (3, 8), (3, 1), (6, 5)]),
+    ("three blocks, rear half", _lanes(3, 1), [(2, 7), (4, 8), (6, 8)]),
+    ("two lanes", _lanes(1, 2), [(1, 2), (5, 1), (6, 2)]),
+    ("two blocks, two lanes", _lanes(2, 2), [(2, 5), (6, 1), (5, 4)]),
+    ("own layout", own_layout(), ["shelf 1", "shelf 2"]),
+])
+def test_the_path_follows_the_edges_of_the_graph(router, name, layout, nodes):
+    """Two consecutive nodes are the same or are connected, also where the tour passes an aisle without picks."""
+    if not _accepts(CARDS[router], layout):
+        pytest.skip("the card rejects the layout")
+    route = _solve(router, layout, nodes)
+    assert _is_valid(route, layout, nodes)
+    assert _follows_the_edges(route, layout)

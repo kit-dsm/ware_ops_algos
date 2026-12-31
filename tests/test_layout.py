@@ -332,8 +332,8 @@ def _depot(*nodes):
      "needs the same distance to the front and to the rear cross aisle, not 1 and 3"),
     (_depot((1, 0), (2, 0)), "needs a start that is connected to one node, not to 2"),
     (start_at_any_aisle(), "needs a start that is connected to one node, not to 4"),
-    (_layout(PARAMETERS), r"at the front of the same aisle, but they are connected to \(1, 0\) and \(3, 0\)"),
-    (_depot((2, 5)), r"at the front of the same aisle, but they are connected to \(2, 5\) and \(2, 5\)"),
+    (_layout(PARAMETERS), r"at the front of the same aisle, but the tours start at \(1, 0\) and end at \(3, 0\)"),
+    (_depot((2, 5)), r"at the front of the same aisle, but the tours start at \(2, 5\) and end at \(2, 5\)"),
 ])
 def test_ratliff_rosenthal_names_what_does_not_fit(layout, message):
     storage = StorageLocations(StorageType.SCATTERED, [])
@@ -345,6 +345,18 @@ def test_ratliff_rosenthal_names_what_does_not_fit(layout, message):
 def test_ratliff_rosenthal_counts_the_way_from_the_start_and_the_way_to_the_end():
     layout, nodes = _layout(PARAMETERS, (2, 0), (2, 0)), [(1, 2), (2, 4), (3, 1)]
     route = RatliffRosenthalRouting(layout, **FULL).solve(batch_at(nodes)).route
+    _check(layout, route, nodes)
+    assert route.distance == ExactTSPRoutingDistance(layout).solve(batch_at(nodes)).route.distance
+
+
+@pytest.mark.parametrize(("start", "end", "length"), [("front", "front", 0), ("depot", "front", 6), ("front", "depot", 6)])
+def test_ratliff_rosenthal_can_start_and_end_at_the_front_of_an_aisle(start, end, length):
+    places, nodes = {"front": (2, 0), "depot": "depot"}, [(1, 2), (2, 4), (3, 1)]
+    network = _depot((2, 0)).layout_network
+    layout = LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(network.graph, places[start], places[end]), PARAMETERS)
+    router = RatliffRosenthalRouting(layout, **FULL)
+    assert (router.depot, router.dist_depot) == ((2, 0), length)
+    route = router.solve(batch_at(nodes)).route
     _check(layout, route, nodes)
     assert route.distance == ExactTSPRoutingDistance(layout).solve(batch_at(nodes)).route.distance
 
