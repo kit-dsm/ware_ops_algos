@@ -180,6 +180,10 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
         solution.execution_times = []
         return solution
 
+    def solve_batches(self, batches: list[BatchObject]) -> RoutingSolution:
+        """Not available, because the method creates the batches."""
+        raise TypeError(f"{type(self).__name__} creates the batches itself, use solve(orders)")
+
     def _callback(self, model, where):
         if where == GRB.Callback.MIPSOL:
             objective = model.cbGet(GRB.Callback.MIPSOL_OBJ)

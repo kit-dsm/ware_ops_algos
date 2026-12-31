@@ -94,6 +94,8 @@ class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
 
     def solve(self, batch: BatchObject) -> RoutingSolution:
         """Determine the tour for one batch."""
+        if not isinstance(batch, BatchObject):
+            raise TypeError(f"{type(self).__name__}.solve needs a BatchObject, not {type(batch).__name__}")
         solution = self._solve_tour(batch.pick_positions)
         solution.route.batch = batch
         return solution
@@ -1555,6 +1557,10 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
     def solve(self, positions: list[OrderPosition]) -> RoutingSolution:
         """Select the storage locations and determine one tour for all order positions."""
         return self._solve_tour(positions)
+
+    def solve_batches(self, batches: list[BatchObject]) -> RoutingSolution:
+        """Not available, because the storage locations of a batch are already selected."""
+        raise TypeError(f"{type(self).__name__} selects the storage locations itself, use solve_orders(orders)")
 
     def solve_orders(self, orders: list[Order]) -> RoutingSolution:
         """Select the storage locations and determine one tour for each order, one after the other.

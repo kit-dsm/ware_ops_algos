@@ -180,3 +180,23 @@ def test_a_batch_id_is_used_only_once():
     assert isinstance(solution, RoutingSolution)
     with pytest.raises(ValueError, match="3 tours have the batch_id 4"):
         check_solution(domain, solution.routes)
+
+
+@pytest.mark.parametrize("router", ROUTERS)
+def test_a_router_needs_a_batch(router):
+    warehouse = Warehouse(4, 4)
+    aisles = warehouse.aisles if router is RatliffRosenthalRouting else {}
+    with pytest.raises(TypeError, match=f"{router.__name__}.solve needs a BatchObject, not list"):
+        router(**warehouse.arguments, **aisles).solve(batch_at(BATCHES[0]).pick_positions)
+
+
+def test_methods_that_need_no_batches_name_the_right_method():
+    warehouse, cart, domain = _three_orders()
+    arguments = {name: value for name, value in warehouse.arguments.items() if name not in (
+        "closest_node_to_start", "min_aisle_position", "max_aisle_position")}
+    batches = [batch_at([(1, 2)])]
+    with pytest.raises(TypeError, match=r"creates the batches itself, use solve\(orders\)"):
+        ExactCombinedBatchingRouting(pick_cart=cart, **arguments).solve_batches(batches)
+    router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
+    with pytest.raises(TypeError, match=r"selects the storage locations itself, use solve_orders\(orders\)"):
+        router.solve_batches(batches)
