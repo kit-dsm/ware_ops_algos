@@ -24,11 +24,14 @@ def generate_parallel_aisles(parameters: LayoutParameters) -> nx.Graph:
     if parameters.n_pick_locations != 1:
         needed.append("dist_pick_locations")
     parameters.require(*needed)
+    if parameters.lanes_per_aisle != 1:
+        raise ValueError("the parameters do not state the distance between the lanes of an aisle, so the graph "
+                         "has to be created without generate_parallel_aisles")
 
     aisles = range(1, parameters.n_aisles + 1)
     n, height = parameters.n_pick_locations, parameters.n_pick_locations + 1
     cross_aisles = range(0, parameters.n_blocks * height + 1, height)
-    stated = (parameters.min_aisle_position, parameters.max_aisle_position)
+    stated = parameters.cross_aisles
     if stated != (cross_aisles[0], cross_aisles[-1]):
         raise ValueError(f"the graph has its front and rear cross aisle at {(cross_aisles[0], cross_aisles[-1])}, "
                          f"but the parameters state {stated}")

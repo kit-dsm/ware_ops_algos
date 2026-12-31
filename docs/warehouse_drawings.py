@@ -192,7 +192,7 @@ def nodes(example):
     layout = example["layout"]
     network = layout.layout_network
     aisles = sorted({x for x, _ in network.graph})
-    front, rear = layout.graph_data.min_aisle_position, layout.graph_data.max_aisle_position
+    front, rear = layout.graph_data.cross_aisles
     columns = {aisle: 250 + 80 * i for i, aisle in enumerate(aisles)}
     rows = {y: 90 + 48 * (rear - y) for y in range(front, rear + 1)}
     rows[network.start_node[1]] = rows[front] + 52
@@ -200,8 +200,8 @@ def nodes(example):
     entry, start = network.closest_node_to_start, network.start_node
     notes = [text(columns[a], 66, f"aisle {a}", "middle", 12) for a in aisles]
     notes += [
-        _label(last + 32, rows[rear] - 2, f"max_aisle_position = {rear}", "rear cross aisle"),
-        _label(last + 32, rows[front] - 2, f"min_aisle_position = {front}", "front cross aisle"),
+        _label(last + 32, rows[rear] - 2, "rear cross aisle", f"y = {rear}"),
+        _label(last + 32, rows[front] - 2, "front cross aisle", f"y = {front}"),
         _label(first - 24, rows[front] - 2, "closest_node_to_start", f"node {entry}", "end"),
         _label(first - 24, rows[start[1]] - 2, "start_node, end_node", f"node {start}", "end"),
         _label(first - 24, rows[2] - 2, "storage location", f"node {(aisles[0], 2)}", "end"),
@@ -222,7 +222,7 @@ def explicit(_):
     layout = explicit_layout.explicit_layout()
     network = layout.layout_network
     distances, unit = network.distance_matrix, 38
-    front, rear = layout.graph_data.min_aisle_position, layout.graph_data.max_aisle_position
+    front, rear = layout.graph_data.cross_aisles
     aisles, entry = sorted({x for x, _ in network.graph}), network.closest_node_to_start
     columns = {a: 186 + unit * distances.at[entry, (a, front)] for a in aisles}
     bottom = 76 + unit * distances.at[entry, (entry[0], rear)]
@@ -250,7 +250,8 @@ def blocks(_):
     network, parameters = layout.layout_network, layout.graph_data
     height = parameters.n_pick_locations + 1
     columns = {a: 190 + 110 * (a - 1) for a in range(1, parameters.n_aisles + 1)}
-    rows = {y: 76 + 44 * (parameters.max_aisle_position - y) for y in range(-1, parameters.max_aisle_position + 1)}
+    rear = parameters.cross_aisles[1]
+    rows = {y: 76 + 44 * (rear - y) for y in range(-1, rear + 1)}
     left, right = columns[1] - 24, columns[parameters.n_aisles] + 28
     names = ["front cross aisle", *["shared cross aisle"] * (parameters.n_blocks - 1), "rear cross aisle"]
     notes = [_label(right, rows[i * height] - 2, name, f"y = {i * height}") for i, name in enumerate(names)]

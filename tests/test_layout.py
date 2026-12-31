@@ -51,9 +51,10 @@ def test_the_network_is_calculated_from_the_graph():
 # ---- the graph of parallel aisles
 
 def test_two_blocks_share_one_cross_aisle():
-    parameters = replace(PARAMETERS, n_blocks=2, max_aisle_position=None, dist_top_to_pick_location=3)
+    parameters = replace(PARAMETERS, n_blocks=2, dist_top_to_pick_location=3)
     graph = generate_parallel_aisles(parameters)
-    assert (parameters.min_aisle_position, parameters.max_aisle_position) == (0, 10)
+    assert parameters.cross_aisles == (0, 10)
+    assert parameters.min_aisle_position is parameters.max_aisle_position is None  # not stated
     assert {node for node in graph if node[0] == 2} == {(2, y) for y in range(11)}
     assert [graph.edges[(2, y), (2, y + 1)]["weight"] for y in range(10)] == [1, 2, 2, 2, 3] * 2
     crossings = {a[1] for a, b in graph.edges if a[0] != b[0]}
@@ -101,10 +102,11 @@ def test_a_drawing_uses_the_attribute_pos_or_the_coordinates():
 def test_a_value_that_is_not_stated_is_none():
     parameters = LayoutParameters(n_aisles=2)
     assert parameters.dist_aisle is parameters.n_pick_locations is parameters.max_aisle_position is None
+    assert parameters.cross_aisles == (0, None)
 
 
 def _changed(change):
-    parameters = replace(PARAMETERS, n_blocks=2, max_aisle_position=None)
+    parameters = replace(PARAMETERS, n_blocks=2)
     graph = generate_parallel_aisles(parameters)
     graph.add_edge("depot", (1, 0), weight=1)
     change(graph)
@@ -125,7 +127,10 @@ def _set(a, b, weight):
     (_set((2, 5), (2, 6), 4), "dist_bottom_to_pick_location=1, but the graph has 4"),  # second block
     (_set((2, 4), (2, 5), 4), "dist_top_to_pick_location=1, but the graph has 4"),  # first block
     (lambda graph: graph.remove_edge((1, 2), (1, 3)), r"aisle 1 has no edge between \(1, 2\) and \(1, 3\)"),
-    (lambda graph: graph.add_node("packing"), "node 'packing' is not a pair of the aisle and the position"),
+    (lambda graph: graph.add_edges_from([((4, y), (4, y + 1)) for y in range(10)], weight=1),
+     r"state 3 aisles with 1 lane\(s\) each, but the graph has 4"),
+    (lambda graph: graph.add_weighted_edges_from([("packing", (1, 0), 1), ("packing", (3, 0), 1)]),
+     r"from \(1, 0\) to \(3, 0\) is 10 on the front cross aisle, but the graph has a way of 2 through node 'packing'"),
 ])
 def test_the_error_names_what_is_wrong_with_parallel_aisles(change, message):
     _changed(lambda graph: None)
@@ -139,7 +144,7 @@ def test_the_type_of_the_layout_fits_the_parameters():
         LayoutData(LayoutType.CONVENTIONAL, network)
     with pytest.raises(ValueError, match="an unconventional layout has no parameters"):
         LayoutData(LayoutType.UNCONVENTIONAL, network, PARAMETERS)
-    with pytest.raises(ValueError, match="do not state max_aisle_position"):
+    with pytest.raises(ValueError, match="do not state n_pick_locations, max_aisle_position"):
         LayoutData(LayoutType.CONVENTIONAL, network, LayoutParameters(3))
 
 
@@ -149,6 +154,48 @@ def test_distances_that_differ_are_not_stated():
     for y in (0, 5):
         graph.edges[(1, y), (2, y)]["weight"] = 8
     LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, (1, 0), (1, 0)), parameters)
+
+
+def test_a_conventional_layout_can_have_further_nodes_with_names():
+    def add_packing_station(graph):
+        graph.add_edge("packing", (3, 0), weight=2)
+        graph.add_edge("packing", (2, 3), weight=20)  # also next to a storage location
+
+    layout = _changed(add_packing_station)
+    assert layout.layout_network.distance_matrix.at["packing", (1, 0)] == 12
+    route = SShapeRouting(**layout.router_arguments(), **FULL).solve(batch_at([(1, 2), (3, 7)])).route
+    _check(layout, route, [(1, 2), (3, 7)])
+
+
+def _two_lanes(n_aisles=2, lanes_per_aisle=2):
+    graph = nx.Graph()
+    for x in (0, 1, 5, 6):
+        graph.add_weighted_edges_from([((x, 0), (x, 1), 2), ((x, 1), (x, 2), 2)])
+    for y in (0, 2):
+        graph.add_weighted_edges_from([((0, y), (1, y), 1), ((1, y), (5, y), 4), ((5, y), (6, y), 1)])
+    parameters = LayoutParameters(n_aisles, 1, lanes_per_aisle=lanes_per_aisle, dist_aisle=4)
+    return LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, (0, 0), (0, 0)), parameters)
+
+
+def test_an_aisle_can_have_two_lanes():
+    layout, nodes = _two_lanes(), [(1, 1), (5, 1)]
+    _check(layout, UShapeRouting(**layout.router_arguments(), **FULL).solve(batch_at(nodes)).route, nodes)
+    with pytest.raises(ValueError, match=r"state 2 aisles with 1 lane\(s\) each, but the graph has 4"):
+        _two_lanes(lanes_per_aisle=1)
+    with pytest.raises(ValueError, match="do not state the distance between the lanes"):
+        generate_parallel_aisles(replace(PARAMETERS, lanes_per_aisle=2))
+
+
+@pytest.mark.parametrize(("attributes", "message"), [
+    ({}, "the edge from a to b has no weight"),
+    ({"weight": -1}, "the edge from a to b has the weight -1"),
+    ({"weight": float("nan")}, "the edge from a to b has the weight nan"),
+    ({"weight": "3"}, "the edge from a to b has the weight '3'"),
+])
+def test_every_edge_needs_a_length(attributes, message):
+    graph = nx.Graph([("a", "b", attributes)])
+    with pytest.raises(ValueError, match=message):
+        LayoutNetwork(graph, "a", "b")
 
 
 def test_a_depot_can_lie_on_the_cross_aisle():
@@ -329,9 +376,9 @@ def test_every_heuristic_returns_a_valid_tour(router, n_blocks, rear, start, end
     parameters = LayoutParameters(
         n_aisles=4, n_pick_locations=5, n_blocks=n_blocks, dist_aisle=3, dist_pick_locations=2,
         dist_bottom_to_pick_location=1, dist_top_to_pick_location=dist_top)
-    y = parameters.max_aisle_position if rear else 0
+    y = parameters.cross_aisles[1] if rear else 0
     layout = _layout(parameters, (start, y), (end, y))
-    locations = [(a, b) for a in range(1, 5) for b in range(parameters.max_aisle_position) if b % 6]
+    locations = [(a, b) for a in range(1, 5) for b in range(parameters.cross_aisles[1]) if b % 6]
     rng = random.Random(n_blocks)
     for n_picks in (1, 1, 2, 3, 5, 8, 12):
         nodes = rng.sample(locations, n_picks)

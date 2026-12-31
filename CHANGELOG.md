@@ -46,7 +46,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   stated.
 - `LayoutData` always has a `layout_network`. A conventional layout needs its parameters, and an unconventional
   one has none.
-- `LayoutData` checks a conventional layout: every aisle reaches the front and rear cross aisle, adjacent aisles
+- `LayoutParameters.lanes_per_aisle` is the number of lanes of an aisle, for example 2 if each side has its own
+  nodes. `cross_aisles` returns the positions of the front and rear cross aisle.
+- `LayoutNetwork` raises an error if an edge has no weight, or if the weight is negative or not a number. Before,
+  a missing weight counted as 1.
+- `LayoutData` checks a conventional layout: the number of aisles is right, every aisle reaches the front and rear cross aisle, adjacent aisles
   are connected there, no way between them is shorter, and the stated distances are those of the graph.
 - Drawings use the coordinates of a node if it has no attribute `pos`.
 - `LayoutData.router_arguments()` returns what a router needs from the layout.

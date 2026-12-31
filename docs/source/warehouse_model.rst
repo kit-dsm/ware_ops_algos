@@ -70,22 +70,60 @@ start. If the start itself lies in an aisle or a cross aisle, so that a shortest
 leads through it, it is the start. ``closest_node_to_end``, ``dist_start`` and ``dist_end`` are calculated in the
 same way.
 
-Except for nearest neighbor, the routing heuristics additionally require parallel aisles. The nodes of an
-aisle have the same ``x``, the aisles are numbered from left to right, and ``y`` increases from front to rear.
-Midpoint and Largest gap are meant for a ``closest_node_to_start`` at the front. With a depot at the rear, their
-tours are valid, but they can be long. U-shape uses a graph with two lanes per aisle, which is described in
-:doc:`routing`.
+In a warehouse with parallel aisles, the nodes of an aisle have the same ``x``, the aisles are numbered from left
+to right, and ``y`` increases from front to rear. Further nodes, for example a packing station, need a name.
 
-Nearest neighbor and the models for the traveling salesman problem use only the distances between the nodes and
-can therefore be applied to other layouts. Ratliff/Rosenthal calculates the distances from
-``LayoutParameters`` instead of the graph. It also requires one block, equal distances at the front and at the
-rear of the aisles, and a start and end at the front of the same aisle.
+.. list-table:: Requirements of the routers
+   :header-rows: 1
+
+   * - Router
+     - Layout
+     - Blocks
+     - Beginning of the tour
+   * - Nearest neighbor
+     - Any
+     - Any number
+     - At ``closest_node_to_start``
+   * - S-shape, Return
+     - Parallel aisles
+     - Any number
+     - At ``closest_node_to_start``, at the front or at the rear
+   * - Midpoint, Largest gap
+     - Parallel aisles
+     - Any number
+     - At ``closest_node_to_start``. At the rear, the tour is valid, but it can be long.
+   * - U-shape
+     - Parallel aisles with two lanes each, see :doc:`routing`
+     - Any number
+     - At ``closest_node_to_start``, meant for the front
+   * - Ratliff/Rosenthal, also for scattered storage
+     - Parallel aisles with equal distances at the front and at the rear
+     - One
+     - At the front, in the same aisle as the end
+   * - Models for the traveling salesman problem, also with batching
+     - Any
+     - Any number
+     - At ``start_node``
+
+The following simplifications apply:
+
+- In a warehouse with several blocks, the heuristics for parallel aisles treat an aisle as one long aisle.
+- Midpoint divides an aisle by the number of the storage location and not by the distance.
+- The heuristics do not consider one-way aisles. They follow their rule, even if this causes a detour.
+- The width of the aisles, the change between the two sides of an aisle and other pickers have no influence on the
+  distance.
+- Several storage locations, for example on different levels, can have the same node.
+- Ratliff/Rosenthal calculates the distances from ``LayoutParameters`` instead of the graph.
 
 ``layout.router_arguments()`` returns the values of the layout that a router needs. With ``aisles=True``, it also
 returns the dimensions for Ratliff/Rosenthal.
 
-A layout with ``LayoutType.CONVENTIONAL`` is checked when it is created. An error names the problem if
+A layout with ``LayoutType.CONVENTIONAL`` is checked when it is created. ``n_pick_locations`` is not compared with
+the graph, because some data sets contain only the locations that are used. An error names the problem if
 
+- an edge has no length, or a negative one,
+- the graph has another number of aisles than ``n_aisles``, or than ``n_aisles * lanes_per_aisle`` if each side of
+  an aisle has its own nodes,
 - an aisle has no node on the front or on the rear cross aisle,
 - two adjacent aisles are not connected there,
 - a distance in the parameters differs from the graph, or

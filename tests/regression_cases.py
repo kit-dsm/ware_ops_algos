@@ -84,8 +84,8 @@ def _renumbered(warehouse, aisles, locations):
     warehouse.layout = LayoutData(
         LayoutType.CONVENTIONAL,
         LayoutNetwork(nx.relabel_nodes(network.graph, move), move(network.start_node), move(network.end_node)),
-        replace(parameters, min_aisle_position=parameters.min_aisle_position + locations,
-                max_aisle_position=parameters.max_aisle_position + locations))
+        replace(parameters, min_aisle_position=parameters.cross_aisles[0] + locations,
+                max_aisle_position=parameters.cross_aisles[1] + locations))
     warehouse.arguments = warehouse.layout.router_arguments()
     warehouse.locations = list(map(move, warehouse.locations))
     return warehouse
