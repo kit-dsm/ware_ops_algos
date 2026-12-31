@@ -35,8 +35,7 @@ BATCHES = [
 @pytest.mark.parametrize("router", ROUTERS)
 def test_the_path_is_as_long_as_the_distance_and_has_every_pick(router, nodes):
     warehouse = Warehouse(4, 4)
-    aisles = warehouse.aisles if router is RatliffRosenthalRouting else {}
-    route = warehouse.route(router, nodes, **aisles, **FULL)
+    route = warehouse.route(router, nodes, **FULL)
     assert (route.path[0], route.path[-1]) == (START, START)
     assert sum(map(warehouse.distance, route.path, route.path[1:])) == pytest.approx(route.distance)
     assert Counter(route.pick_nodes) == Counter(nodes)
@@ -46,8 +45,7 @@ def test_the_path_is_as_long_as_the_distance_and_has_every_pick(router, nodes):
 @pytest.mark.parametrize("router", ROUTERS)
 def test_only_the_requested_nodes_are_returned(router):
     warehouse = Warehouse(4, 4)
-    aisles = warehouse.aisles if router is RatliffRosenthalRouting else {}
-    path = warehouse.route(router, BATCHES[0], **aisles, gen_tour=True, gen_item_sequence=False)
+    path = warehouse.route(router, BATCHES[0], gen_tour=True, gen_item_sequence=False)
     assert path.path and not path.pick_nodes
     if router is not RatliffRosenthalRouting:  # finds the picks on the path
         picks = warehouse.route(router, BATCHES[0], gen_tour=False, gen_item_sequence=True)
@@ -64,7 +62,7 @@ def test_the_path_has_no_repetitions():
 
 def test_several_batches_are_one_solution():
     batches = [replace(batch_at(nodes), batch_id=i) for i, nodes in enumerate(BATCHES)]
-    router = SShapeRouting(**Warehouse(4, 4).arguments, **FULL)
+    router = SShapeRouting(Warehouse(4, 4).layout, **FULL)
     solution = router.solve_batches(batches)
     assert [route.batch for route in solution.routes] == batches
     assert [route.nodes for route in solution.routes] == [router.solve(batch).route.nodes for batch in batches]
@@ -79,7 +77,7 @@ def test_several_batches_are_one_solution():
 
 
 def test_the_time_limit_of_one_tour_is_the_one_of_the_solution(monkeypatch):
-    router = SShapeRouting(**Warehouse(4, 4).arguments)
+    router = SShapeRouting(Warehouse(4, 4).layout)
     run = router._run
 
     def second_tour_reaches_the_limit(picks):
@@ -98,7 +96,7 @@ def test_orders_with_several_storage_locations_take_what_is_left():
     orders = [Order(order_id, due_date=due, order_date=5, order_positions=[OrderPosition(order_id, 1, 2)])
               for order_id, due in ((7, 100), (3, 50))]
     domain = _domain(warehouse, [Article(1)], stock, orders, [Resource(0)])
-    router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
+    router = RatliffRosenthalScatteredRouting(warehouse.layout, domain.storage)
     for _ in range(2):  # the second run finds the same stock
         solution = router.solve_orders(orders)
         found = [order for route in solution.routes for order in route.batch.orders]
@@ -140,7 +138,7 @@ def test_separate_steps_keep_batches_and_picks():
     warehouse, cart, domain = _three_orders()
     assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).resolved_orders
     batches = OrderNrFifoBatching(cart, domain.articles).solve(assigned).batches
-    solution = SShapeRouting(**warehouse.arguments, **FULL).solve_batches(batches)
+    solution = SShapeRouting(warehouse.layout, **FULL).solve_batches(batches)
     assert [route.batch for route in solution.routes] == batches
     assert _picks(_check_schedule(domain, solution)) == _picks(assigned)
 
@@ -148,9 +146,7 @@ def test_separate_steps_keep_batches_and_picks():
 def test_batching_and_routing_together_keep_the_picks_and_return_the_nodes():
     warehouse, cart, domain = _three_orders()
     assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).resolved_orders
-    arguments = {name: value for name, value in warehouse.arguments.items() if name not in (
-        "closest_node_to_start", "min_aisle_position", "max_aisle_position")}
-    solution = ExactCombinedBatchingRouting(pick_cart=cart, time_limit=60, **arguments, **FULL).solve(assigned)
+    solution = ExactCombinedBatchingRouting(warehouse.layout, cart, time_limit=60, **FULL).solve(assigned)
     assert len(solution.routes) == 2 and solution.execution_times == []
     for route in solution.routes:
         assert (route.path[0], route.path[-1]) == (START, START)
@@ -161,7 +157,7 @@ def test_batching_and_routing_together_keep_the_picks_and_return_the_nodes():
 
 def test_item_assignment_and_routing_together_keep_the_orders():
     warehouse, _, domain = _three_orders()
-    router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
+    router = RatliffRosenthalScatteredRouting(warehouse.layout, domain.storage)
     solution = router.solve_orders(domain.orders.orders)
     picks = _picks(order for route in solution.routes for order in route.batch.orders)
     assert _picks(_check_schedule(domain, solution)) == picks
@@ -176,7 +172,7 @@ def test_a_batch_id_is_used_only_once():
     warehouse, cart, domain = _three_orders()
     assigned = GreedyItemAssignment(domain.storage).solve(domain.orders.orders).resolved_orders
     batches = [BatchObject(4, [order]) for order in assigned]
-    solution = SShapeRouting(**warehouse.arguments).solve_batches(batches)
+    solution = SShapeRouting(warehouse.layout).solve_batches(batches)
     assert isinstance(solution, RoutingSolution)
     with pytest.raises(ValueError, match="3 tours have the batch_id 4"):
         check_solution(domain, solution.routes)
@@ -185,18 +181,15 @@ def test_a_batch_id_is_used_only_once():
 @pytest.mark.parametrize("router", ROUTERS)
 def test_a_router_needs_a_batch(router):
     warehouse = Warehouse(4, 4)
-    aisles = warehouse.aisles if router is RatliffRosenthalRouting else {}
     with pytest.raises(TypeError, match=f"{router.__name__}.solve needs a BatchObject, not list"):
-        router(**warehouse.arguments, **aisles, **FULL).solve(batch_at(BATCHES[0]).pick_positions)
+        router(warehouse.layout, **FULL).solve(batch_at(BATCHES[0]).pick_positions)
 
 
 def test_methods_that_need_no_batches_name_the_right_method():
     warehouse, cart, domain = _three_orders()
-    arguments = {name: value for name, value in warehouse.arguments.items() if name not in (
-        "closest_node_to_start", "min_aisle_position", "max_aisle_position")}
     batches = [batch_at([(1, 2)])]
     with pytest.raises(TypeError, match=r"creates the batches itself, use solve\(orders\)"):
-        ExactCombinedBatchingRouting(pick_cart=cart, **arguments).solve_batches(batches)
-    router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
+        ExactCombinedBatchingRouting(warehouse.layout, cart).solve_batches(batches)
+    router = RatliffRosenthalScatteredRouting(warehouse.layout, domain.storage)
     with pytest.raises(TypeError, match=r"selects the storage locations itself, use solve_orders\(orders\)"):
         router.solve_batches(batches)

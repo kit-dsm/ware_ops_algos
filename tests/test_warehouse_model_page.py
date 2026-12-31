@@ -42,7 +42,7 @@ def test_the_page_shows_the_whole_example():
 def test_the_example_uses_the_warehouse_of_the_routing_page(two_orders):
     warehouse, distances = example(), two_orders["layout"].layout_network.distance_matrix
     nodes = list(distances.index)
-    assert set(nodes) == set(warehouse.arguments["node_list"])
+    assert set(nodes) == set(warehouse.layout.layout_network.node_list)
     assert all(distances.at[a, b] == warehouse.distance(a, b) for a in nodes for b in nodes)
 
 
@@ -69,7 +69,7 @@ def test_the_heuristics_accept_the_layout_from_nodes_and_arcs(router):
     layout = explicit_layout.explicit_layout()
     network = layout.layout_network
     batch = batch_at([(1, 2), (2, 1), (3, 2)])
-    route = router(**layout.router_arguments(), gen_tour=True, gen_item_sequence=True).solve(batch).route
+    route = router(layout, gen_tour=True, gen_item_sequence=True).solve(batch).route
     assert (route.path[0], route.path[-1]) == (network.start_node, network.end_node)
     assert {pick.pick_node for pick in batch.pick_positions} <= set(route.path)
     distances = network.distance_matrix  # the route can omit nodes on a cross aisle

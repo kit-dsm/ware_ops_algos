@@ -26,7 +26,7 @@ class Example:
 
 def _actions(warehouse, nodes):
     """What Ratliff/Rosenthal does in every aisle and on the way to the next one."""
-    router = RatliffRosenthalRouting(**warehouse.arguments, **warehouse.aisles)
+    router = RatliffRosenthalRouting(warehouse.layout)
     router.solve(batch_at(nodes))
     actions = [router.state_graph.edges[edge]["action"] for edge in pairwise(router.path)]
     return [aisle_mapping[action] if action in aisle_mapping else "{}{}".format(*action) for action in actions]

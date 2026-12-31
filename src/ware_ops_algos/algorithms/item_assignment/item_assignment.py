@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from ware_ops_algos.algorithms import Algorithm, BatchObject, ItemAssignmentSolution, PickPosition, WarehouseOrder, Routing
-from ware_ops_algos.domain_models import Order, StorageLocations, Stock
+from ware_ops_algos.domain_models import LayoutData, Order, Stock, StorageLocations
 # from ware_ops_algos.utils.visualization import plot_route, plot_route_with_directions
 
 
@@ -250,14 +250,13 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
 
     def __init__(self,
                  storage_locations: StorageLocations,
-                 distance_matrix: pd.DataFrame,
                  routing_class: Type[Routing],
-                 routing_class_kwargs: dict, **kwargs):
+                 layout: LayoutData,
+                 routing_class_kwargs: dict | None = None, **kwargs):
 
-        super().__init__(storage_locations, distance_matrix, **kwargs)
+        super().__init__(storage_locations, layout.layout_network.distance_matrix, **kwargs)
         self.routing_class = routing_class
-        self.routing_class_kwargs = routing_class_kwargs
-        self.start_node = routing_class_kwargs["start_node"]
+        self._router = routing_class(layout, **(routing_class_kwargs or {}))
 
     def _select_for_order(self, order: Order, locations: dict[int, list[Stock]]) -> list[PickPosition]:
         demand_per_sku = {pos.article_id: pos.amount for pos in order.order_positions}
@@ -309,9 +308,8 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
     def _calc_tour_length(self, pick_positions: list[PickPosition]) -> float:
         if not pick_positions:
             return float('inf')
-        router = self.routing_class(**self.routing_class_kwargs)
         order = WarehouseOrder(pick_positions[0].order_number, pick_positions=tuple(pick_positions))
-        return router.solve(BatchObject(batch_id=0, orders=[order])).route.distance
+        return self._router.solve(BatchObject(batch_id=0, orders=[order])).route.distance
 
 
 class MinMaxItemAssignment(PriorityItemAssignment):

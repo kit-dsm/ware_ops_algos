@@ -36,8 +36,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   items from a copy of the stock and keeps `order_id` and the dates.
 - `check_solution` raises an error if several batches have the same `batch_id`.
 - `LayoutNetwork` gets only the graph, the start and the end. It calculates `distance_matrix`,
-  `predecessor_matrix`, `node_list`, `closest_node_to_start`, `closest_node_to_end`, `dist_start` and `dist_end`.
-  Distances that the data states are kept. The direction of a directed graph is respected.
+  `predecessor_matrix` and `node_list`. Distances that the data states are kept. The direction of a directed graph is respected.
 - `generate_parallel_aisles(parameters)` returns the graph of one or several blocks, and
   `generate_from_arcs(vertices, arcs)` the graph of a data file. The depot is connected with `graph.add_edge`.
   Two blocks share one cross aisle. The distances at the front and at the rear of the aisles can differ.
@@ -50,14 +49,29 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   nodes. `cross_aisles` returns the positions of the front and rear cross aisle.
 - `LayoutNetwork` raises an error if an edge has no weight, or if the weight is negative or not a number. Before,
   a missing weight counted as 1.
-- `LayoutData` checks a conventional layout: the number of aisles is right, every aisle reaches the front and rear cross aisle, adjacent aisles
-  are connected there, no way between them is shorter, and the stated distances are those of the graph.
+- `LayoutData` checks a conventional layout: the number of aisles is right, every aisle reaches the front and rear
+  cross aisle, adjacent aisles are connected there, no way between them is shorter, and the stated distances are
+  those of the graph.
 - Drawings use the coordinates of a node if it has no attribute `pos`.
-- `LayoutData.router_arguments()` returns what a router needs from the layout.
-- Routers that need parallel aisles raise an error if the layout does not state them.
+- Routers get the layout: `SShapeRouting(layout, gen_tour=True)`. `start_node` and `end_node` can be given if the
+  tours start or end somewhere else. `RatliffRosenthalScatteredRouting(layout, storage_locations)` and
+  `ExactCombinedBatchingRouting(layout, pick_cart)` also get the layout first.
+- `ClarkAndWrightBatching`, `LocalSearchBatching` and `SinglePositionItemAssignment` get the `layout` for their
+  router. `routing_class_kwargs` contains only further options and can be omitted.
+- Routers that need parallel aisles raise an error for an unconventional layout.
+- The algorithm cards ask only for the data that a router needs. Nearest neighbor can be selected for any layout.
+  U-shape has a card and requires `lanes_per_aisle: 2`, Ratliff/Rosenthal requires 1. The data cards have to state
+  `lanes_per_aisle`.
+- Ratliff/Rosenthal raises an error for several blocks, for several lanes per aisle, for different distances at the front and at the rear, and
+  if the start and the end are not each connected to one node at the front of the same aisle. Before, the distance
+  could be wrong.
 
 ### Corrected
 
+- The picker can walk from the depot directly to any aisle that it is connected to. Before, the picker always walked
+  to the nearest one first. Results change only if the depot is connected to several aisles.
+- Ratliff/Rosenthal counts the distance from the start and the distance to the end. Before, it counted the distance
+  to the end twice.
 - `check_solution` accepts layouts in which the nodes have names.
 - `ExactCombinedBatchingRouting` uses the distances in the right direction. Results change only if the way from a
   to b is not as long as the way back.
@@ -79,6 +93,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `distance_matrix_generator`, `distance_matrix_generator_scipy`, `distance_matrix_generator_from_shortest_paths`,
   `tour_matrix_generator` and `predecessor_matrix_generator`. `LayoutNetwork` calculates these values.
 - The module `algorithms.routing.routing_and_batching`, which nothing used.
+- `closest_node_to_start` and `fixed_depot` of the routers, and `closest_node_to_start`, `closest_node_to_end`,
+  `dist_start` and `dist_end` of `LayoutNetwork`.
 - `CombinedRoutingSolution`, `Route.service_time` and `AlgorithmSolution.provenance`.
 
 ## 0.4.0 (2026-12-29)

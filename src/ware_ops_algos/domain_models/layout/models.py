@@ -5,7 +5,7 @@ from enum import Enum
 from itertools import pairwise
 from math import isclose, isfinite
 from numbers import Real
-from typing import Any, Hashable, Optional
+from typing import Hashable, Optional
 
 import networkx as nx
 import numpy as np
@@ -31,7 +31,7 @@ class LayoutParameters:
     Attributes:
         n_aisles: Number of aisles.
         lanes_per_aisle: Number of lanes in each aisle. It is 1 if the picker reaches both sides from the same
-            node. With 2, each side has its own nodes. In the graph, every lane is an aisle of its own.
+            node. With 2, each side has its own nodes. The nodes of a lane have the same `x`.
         n_pick_locations: Number of storage locations per aisle in each block. It is not compared with the
             graph, because some data sets contain only the locations that are used.
         n_blocks: Number of blocks, arranged one behind the other. Two adjacent blocks share one cross aisle.
@@ -41,8 +41,8 @@ class LayoutParameters:
         dist_top_to_pick_location: Distance from the last storage location of a block to its rear cross
             aisle.
         dist_pick_locations: Distance between adjacent storage locations of an aisle.
-        dist_aisle: Distance between adjacent aisles. With several lanes, it is the distance between the
-            neighboring lanes of two aisles.
+        dist_aisle: Distance between adjacent aisles. With several lanes, it is the distance between the same
+            lanes of adjacent aisles, for example between their left lanes.
         min_aisle_position: Value of `y` at the front cross aisle of the first block. If it is not stated, it
             is `None`, and `cross_aisles` uses 0.
         max_aisle_position: Value of `y` at the rear cross aisle of the last block. If it is not stated, it is
@@ -123,45 +123,6 @@ class LayoutNetwork:
         """All nodes, in the order of `graph`."""
         return list(self.graph.nodes)
 
-    @property
-    def closest_node_to_start(self) -> Hashable:
-        """Node at which the tour enters the aisles: the nearest neighbor of the start, or the start itself if
-        it lies in an aisle or a cross aisle, so that a shortest path between two of its neighbors leads
-        through it.
-        """
-        return self._closest(self.start_node, arriving=False)
-
-    @property
-    def closest_node_to_end(self) -> Hashable:
-        """Node at which the tour leaves the aisles, determined as `closest_node_to_start`."""
-        return self._closest(self.end_node, arriving=True)
-
-    @property
-    def dist_start(self) -> float:
-        """Distance from the start to `closest_node_to_start`."""
-        return self._distances()(self.start_node, self.closest_node_to_start)
-
-    @property
-    def dist_end(self) -> float:
-        """Distance from `closest_node_to_end` to the end."""
-        return self._distances()(self.closest_node_to_end, self.end_node)
-
-    def _distances(self):
-        index = {node: i for i, node in enumerate(self.distance_matrix.index)}
-        values = self.distance_matrix.values
-        return lambda a, b: float(values[index[a], index[b]])
-
-    def _closest(self, node: Hashable, arriving: bool) -> Hashable:
-        distance = self._distances()
-        following = [n for n in self.graph[node] if n != node]
-        previous = [n for n in self.graph.pred[node] if n != node] if self.graph.is_directed() else following
-        for a in previous:
-            for b in following:
-                if a != b and isclose(distance(a, node) + distance(node, b), distance(a, b)):
-                    return node
-        if arriving:
-            return min(previous, key=lambda n: distance(n, node), default=node)
-        return min(following, key=lambda n: distance(node, n), default=node)
 
 
 def _is_pair(node: Hashable) -> bool:
@@ -210,7 +171,7 @@ class LayoutData(BaseDomainObject):
         lanes = parameters.lanes_per_aisle
         if len(aisles) != parameters.n_aisles * lanes:
             raise ValueError(f"the parameters state {parameters.n_aisles} aisles with {lanes} lane(s) each, but the "
-                             f"graph has {len(aisles)} aisles or lanes")
+                             f"graph has {len(aisles)} different values of x")
         for aisle in aisles:
             for name, y in (("front", front), ("rear", rear)):
                 if (aisle, y) not in graph:
@@ -244,14 +205,13 @@ class LayoutData(BaseDomainObject):
         cross_aisle = network.graph.subgraph(
             node for node in network.graph if _is_pair(node) and node[1] == y)
         position = [0]  # along the cross aisle
-        lanes = self.graph_data.lanes_per_aisle
-        for i, (a, b) in enumerate(pairwise(nodes), start=1):
+        for a, b in pairwise(nodes):
             if not nx.has_path(cross_aisle, a, b):
                 raise ValueError(f"aisles {a[0]} and {b[0]} are not connected on the {name} cross aisle")
-            distance = nx.shortest_path_length(cross_aisle, a, b, weight="weight")
-            if i % lanes == 0:  # not between the lanes of one aisle
-                self._compare("dist_aisle", distance, a, b)
-            position.append(position[-1] + distance)
+            position.append(position[-1] + nx.shortest_path_length(cross_aisle, a, b, weight="weight"))
+        lanes = self.graph_data.lanes_per_aisle
+        for i in range(len(nodes) - lanes):  # the same lanes of adjacent aisles
+            self._compare("dist_aisle", position[i + lanes] - position[i], nodes[i], nodes[i + lanes])
 
         distances = network.distance_matrix.loc[nodes, nodes].to_numpy()
         shorter = distances < np.subtract.outer(position, position).T - 1e-6
@@ -286,42 +246,10 @@ class LayoutData(BaseDomainObject):
             raise ValueError(f"the parameters state {name}={stated:g}, but the graph has {distance:g} "
                              f"from {source} to {target}")
 
-    def router_arguments(self, aisles: bool = False) -> dict[str, Any]:
-        """The values of the layout that a router needs.
-
-        Without parallel aisles, the positions of the cross aisles are `None`, and only routers that do not
-        need them can be created.
-
-        Args:
-            aisles: Add the dimensions of the aisles for Ratliff/Rosenthal.
-        """
-        network, parameters = self.layout_network, self.graph_data
-        nodes = network.node_list
-        front, rear = parameters.cross_aisles if parameters else (None, None)
-        arguments = dict(
-            start_node=network.start_node, end_node=network.end_node,
-            closest_node_to_start=network.closest_node_to_start,
-            min_aisle_position=front, max_aisle_position=rear,
-            distance_matrix=network.distance_matrix, predecessor_matrix=network.predecessor_matrix,
-            node_list=nodes, node_to_idx={node: i for i, node in enumerate(nodes)},
-            idx_to_node=dict(enumerate(nodes)),
-        )
-        if aisles:
-            if parameters is None:
-                raise ValueError("the layout has no parameters, but Ratliff/Rosenthal needs parallel aisles")
-            arguments.update(
-                n_aisles=parameters.n_aisles, n_pick_locations=parameters.n_pick_locations,
-                dist_aisle=parameters.dist_aisle, dist_pick_locations=parameters.dist_pick_locations,
-                dist_aisle_location=parameters.dist_bottom_to_pick_location,
-                dist_start=network.dist_start, dist_end=network.dist_end,
-            )
-        return arguments
-
     def get_features(self) -> dict[str, any]:
         network = self.layout_network
         values = {name: getattr(network, name) for name in (
-            "graph", "distance_matrix", "predecessor_matrix", "start_node", "end_node", "node_list",
-            "closest_node_to_start", "closest_node_to_end", "dist_start", "dist_end")}
+            "graph", "distance_matrix", "predecessor_matrix", "start_node", "end_node", "node_list")}
         if self.graph_data:
             values |= {f.name: getattr(self.graph_data, f.name) for f in fields(self.graph_data)}
             values["min_aisle_position"], values["max_aisle_position"] = self.graph_data.cross_aisles

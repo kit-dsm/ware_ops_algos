@@ -15,14 +15,14 @@ from ware_ops_algos.domain_models import (
 TOURS = [[(1, 1), (2, 3), (3, 2)], [(1, 4), (3, 4)], [(2, 1), (3, 3), (2, 4)]]
 
 
-def _solve_three_tours(router, warehouse, **arguments):
+def _solve_three_tours(router, warehouse):
     tours = [batch_at(nodes) for nodes in TOURS]
 
     def solve(solver, batch):
         route = solver.solve(batch).route
         return route.distance, route.nodes
 
-    arguments = {**warehouse.arguments, "gen_tour": True, "gen_item_sequence": True, **arguments}
+    arguments = {"layout": warehouse.layout, "gen_tour": True, "gen_item_sequence": True}
     reused = router(**arguments)
     results = [solve(reused, batch) for batch in tours]
     assert results == [solve(router(**arguments), batch) for batch in tours]
@@ -37,29 +37,23 @@ def test_router_solves_several_tours(router):
 
 
 def test_ratliff_rosenthal_solves_several_tours():
-    warehouse = Warehouse(3, 4)
-    _solve_three_tours(RatliffRosenthalRouting, warehouse, **warehouse.aisles)
+    _solve_three_tours(RatliffRosenthalRouting, Warehouse(3, 4))
 
 
 def test_scattered_routing_solves_several_tours_and_prints_nothing(capsys):
     warehouse = Warehouse(3, 4)
     storage = StorageLocations(StorageType.SCATTERED, [
         Stock(Location((1, 2)), 0, 1), Stock(Location((3, 4)), 0, 1), Stock(Location((2, 1)), 1, 1)])
-    arguments = {**warehouse.arguments, **warehouse.aisles, "gen_tour": True}
-    reused = RatliffRosenthalScatteredRouting(storage, **arguments)
+    reused = RatliffRosenthalScatteredRouting(warehouse.layout, storage)
     for article in (0, 1):
         demand = [OrderPosition(1, article, 1)]
-        new = RatliffRosenthalScatteredRouting(storage, **arguments)
+        new = RatliffRosenthalScatteredRouting(warehouse.layout, storage)
         assert reused.solve(demand).route == new.solve(demand).route
     assert "DP PATH" not in capsys.readouterr().out
 
 
 def test_combined_method_builds_a_new_model():
-    arguments = Warehouse(3, 4).arguments
-    for name in ("closest_node_to_start", "min_aisle_position", "max_aisle_position"):
-        del arguments[name]
-    arguments["pick_cart"] = PickCart([DimensionType.ITEMS], [3])
-    reused = ExactCombinedBatchingRouting(**arguments)
+    reused = ExactCombinedBatchingRouting(Warehouse(3, 4).layout, PickCart([DimensionType.ITEMS], [3]))
     distances, sizes = [], []
     for nodes in TOURS[:2] * 2:
         orders = [WarehouseOrder(i, pick_positions=(PickPosition(i, i, Location(node), 1),))

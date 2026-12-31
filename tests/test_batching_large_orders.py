@@ -1,3 +1,4 @@
+import networkx as nx
 import pandas as pd
 import pytest
 
@@ -6,15 +7,17 @@ from ware_ops_algos.algorithms import (
     MinDistanceSimilarity, NearestNeighbourhoodRouting, OrderNrFifoBatching, PickPosition,
     RandomBatching, SeedBatching, SwapNeighborhood, WarehouseOrder,
 )
-from ware_ops_algos.domain_models import Article, Articles, ArticleType, DimensionType, Location, PickCart
+from ware_ops_algos.domain_models import (
+    Article, Articles, ArticleType, DimensionType, LayoutData, LayoutNetwork, LayoutType, Location, PickCart,
+)
 
 NODES = [(0, 0), (1, 1), (1, 2), (1, 3)]
 DISTANCES = pd.DataFrame([[abs(a[0] - b[0]) + abs(a[1] - b[1]) for b in NODES] for a in NODES])
 DISTANCES.index = DISTANCES.columns = pd.Index(NODES, tupleize_cols=False)
-ROUTING = dict(routing_class=NearestNeighbourhoodRouting, routing_class_kwargs=dict(
-    start_node=(0, 0), end_node=(0, 0), closest_node_to_start=(0, 0), min_aisle_position=0,
-    max_aisle_position=4, distance_matrix=DISTANCES, predecessor_matrix=None,
-    gen_tour=False, gen_item_sequence=False))
+GRAPH = nx.Graph()
+GRAPH.add_nodes_from(NODES)
+ROUTING = dict(routing_class=NearestNeighbourhoodRouting, layout=LayoutData(
+    LayoutType.UNCONVENTIONAL, LayoutNetwork(GRAPH, (0, 0), (0, 0), DISTANCES)))
 OPTIONS = {
     ClarkAndWrightBatching: ROUTING,
     SeedBatching: dict(seed_criterion=ClosestToDepotSeed(DISTANCES, (0, 0)),

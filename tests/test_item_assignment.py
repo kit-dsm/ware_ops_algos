@@ -1,6 +1,7 @@
 import copy
 from collections import Counter
 
+import networkx as nx
 import pandas as pd
 import pytest
 from example_warehouse import START, Warehouse
@@ -9,7 +10,9 @@ from ware_ops_algos.algorithms import (
     GreedyItemAssignment, MinMaxItemAssignment, MinMinItemAssignment, NearestNeighborItemAssignment,
     NearestNeighbourhoodRouting, SinglePositionItemAssignment,
 )
-from ware_ops_algos.domain_models import Location, Order, OrderPosition, Stock, StorageLocations, StorageType
+from ware_ops_algos.domain_models import (
+    LayoutData, LayoutNetwork, LayoutType, Location, Order, OrderPosition, Stock, StorageLocations, StorageType,
+)
 
 ASSIGNMENTS = pytest.mark.parametrize("assignment", [
     GreedyItemAssignment, NearestNeighborItemAssignment, MinMinItemAssignment, MinMaxItemAssignment,
@@ -23,14 +26,13 @@ def _solver(assignment, amounts):
         Stock(Location(node), article_id=7, amount=amount) for node, amount in zip(NODES[1:], amounts)])
     distances = pd.DataFrame([[abs(a[0] - b[0]) + abs(a[1] - b[1]) for b in NODES] for a in NODES])
     distances.index = distances.columns = pd.Index(NODES, tupleize_cols=False)
+    graph = nx.Graph()
+    graph.add_nodes_from(NODES)
     options = {
         GreedyItemAssignment: {},
         SinglePositionItemAssignment: dict(
-            distance_matrix=distances, routing_class=NearestNeighbourhoodRouting,
-            routing_class_kwargs=dict(
-                start_node=(0, 0), end_node=(0, 0), closest_node_to_start=(0, 0),
-                min_aisle_position=0, max_aisle_position=3, distance_matrix=distances,
-                predecessor_matrix=None)),
+            routing_class=NearestNeighbourhoodRouting,
+            layout=LayoutData(LayoutType.UNCONVENTIONAL, LayoutNetwork(graph, (0, 0), (0, 0), distances))),
     }.get(assignment, dict(distance_matrix=distances, start_node=(0, 0)))
     return assignment(storage, **options)
 
@@ -59,8 +61,7 @@ def test_single_position_picks_from_two_identical_stock_entries():
         Stock(Location((2, 2)), article_id=1, amount=1) for _ in range(2)])
     order = Order(order_id=1, order_positions=[OrderPosition(1, 1, 2)])
     picks = SinglePositionItemAssignment(
-        storage, warehouse.arguments["distance_matrix"], routing_class=NearestNeighbourhoodRouting,
-        routing_class_kwargs=warehouse.arguments).solve([order]).resolved_orders[0].pick_positions
+        storage, NearestNeighbourhoodRouting, warehouse.layout).solve([order]).resolved_orders[0].pick_positions
     assert [(pick.pick_node, pick.amount) for pick in picks] == [((2, 2), 1), ((2, 2), 1)]
 
 
@@ -84,7 +85,7 @@ def test_nearest_neighbor_goes_to_the_nearest_article_of_the_order(articles):
         Stock(Location((1, 5)), article_id=2, amount=1)])
     order = Order(order_id=1, order_positions=[OrderPosition(1, article, 1) for article in articles])
     picks = NearestNeighborItemAssignment(
-        storage, warehouse.arguments["distance_matrix"], START).solve([order]).resolved_orders[0].pick_positions
+        storage, warehouse.matrix, START).solve([order]).resolved_orders[0].pick_positions
     tour = [START, *(pick.pick_node for pick in picks), START]
     assert tour == [START, (1, 5), (1, 7), START]
     assert sum(map(warehouse.distance, tour, tour[1:])) == 16

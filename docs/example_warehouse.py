@@ -31,17 +31,14 @@ class Warehouse:
         graph.add_edge(start, (start_aisle, 0), weight=1)
         self.layout = LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, start, start), parameters)
         self.locations = [(a, y) for a in range(1, n_aisles + 1) for y in range(1, n_locations + 1)]
-        self.arguments = self.layout.router_arguments()
-        self.aisles = {name: value for name, value in self.layout.router_arguments(aisles=True).items()
-                       if name not in self.arguments}
-        self._distance = self.arguments["distance_matrix"].values, self.arguments["node_to_idx"]
+        self.matrix = self.layout.layout_network.distance_matrix
+        self._index = {node: i for i, node in enumerate(self.matrix.index)}
 
     def distance(self, a, b):
-        values, index = self._distance
-        return values[index[a], index[b]]
+        return self.matrix.values[self._index[a], self._index[b]]
 
     def route(self, router, nodes, **arguments):
-        return router(**self.arguments, **arguments).solve(batch_at(nodes)).route
+        return router(self.layout, **arguments).solve(batch_at(nodes)).route
 
 
 def batch_at(nodes):

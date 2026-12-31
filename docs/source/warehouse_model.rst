@@ -30,7 +30,8 @@ The layout provides the distances for all planning steps. It is created in three
 
 ``generate_parallel_aisles`` creates the graph from them. Each node is a position that the picker can take. Node
 ``(2, 1)`` is the first storage location in aisle 2, and the front and the rear cross aisle are located at
-``y = 0`` and ``y = 5``.
+``y = 0`` and ``y = 5``. Both sides of an aisle share its nodes, so the picker can change the side without walking.
+If this way should count, each side needs its own lane, as described for U-shape in :doc:`routing`.
 
 **2. The depot.** It is not part of the generated graph, because it can be anywhere. ``add_edge`` connects it to
 one node or to several.
@@ -56,81 +57,34 @@ Nodes and assumptions
 ~~~~~~~~~~~~~~~~~~~~~
 
 .. image:: _generated/warehouse_nodes.svg
-   :alt: Graph with start node, entry node, cross aisles, storage locations and distances.
+   :alt: Graph with start node, cross aisles, storage locations and distances.
 
-The ``weight`` of an edge is its length. In a directed graph, an edge can be used only in its direction, for
-example in a one-way aisle. With parallel aisles, a node is a pair ``(x, y)``. In other layouts, it can also have
-a name. The coordinates and names only identify the nodes, whereas all distances result from the edge weights,
-unless the data states its own ``distance_matrix``. A storage location refers to the node at which its items are
-picked. The picker has to be able to walk from the start to every storage location and from there to the end.
+The ``weight`` of an edge is its length, and every edge needs one. In a directed graph, an edge can be used only
+in its direction, for example in a one-way aisle. In an aisle, a node is a pair ``(x, y)``. All other nodes can
+also have a name, for example a packing station. The coordinates and names only identify the nodes, whereas all
+distances result from the edge weights, unless the data states its own ``distance_matrix``. A storage location
+refers to the node at which its items are picked. The picker has to be able to walk from the start to every
+storage location and from there to the end.
 
-Every tour starts at ``start_node`` and ends at ``end_node``, which can be different nodes.
-``closest_node_to_start`` is the node at which the tour reaches the aisles. It is the nearest neighbor of the
-start. If the start itself lies in an aisle or a cross aisle, so that a shortest path between two of its neighbors
-leads through it, it is the start. ``closest_node_to_end``, ``dist_start`` and ``dist_end`` are calculated in the
-same way.
+Every tour starts at ``start_node`` and ends at ``end_node``, which can be different nodes. Each of them can be
+connected to one node or to several, and the picker walks directly to the first aisle of the tour. A router takes
+both from the layout, but they can also be given to the router if its tours start or end somewhere else.
 
 In a warehouse with parallel aisles, the nodes of an aisle have the same ``x``, the aisles are numbered from left
-to right, and ``y`` increases from front to rear. Further nodes, for example a packing station, need a name.
+to right, and ``y`` increases from front to rear. :doc:`routing` shows which router can be used for
+which layout.
 
-.. list-table:: Requirements of the routers
-   :header-rows: 1
+A layout with ``LayoutType.CONVENTIONAL`` is checked when it is created. An error names the problem if
 
-   * - Router
-     - Layout
-     - Blocks
-     - Beginning of the tour
-   * - Nearest neighbor
-     - Any
-     - Any number
-     - At ``closest_node_to_start``
-   * - S-shape, Return
-     - Parallel aisles
-     - Any number
-     - At ``closest_node_to_start``, at the front or at the rear
-   * - Midpoint, Largest gap
-     - Parallel aisles
-     - Any number
-     - At ``closest_node_to_start``. At the rear, the tour is valid, but it can be long.
-   * - U-shape
-     - Parallel aisles with two lanes each, see :doc:`routing`
-     - Any number
-     - At ``closest_node_to_start``, meant for the front
-   * - Ratliff/Rosenthal, also for scattered storage
-     - Parallel aisles with equal distances at the front and at the rear
-     - One
-     - At the front, in the same aisle as the end
-   * - Models for the traveling salesman problem, also with batching
-     - Any
-     - Any number
-     - At ``start_node``
-
-The following simplifications apply:
-
-- In a warehouse with several blocks, the heuristics for parallel aisles treat an aisle as one long aisle.
-- Midpoint divides an aisle by the number of the storage location and not by the distance.
-- The heuristics do not consider one-way aisles. They follow their rule, even if this causes a detour.
-- The width of the aisles, the change between the two sides of an aisle and other pickers have no influence on the
-  distance.
-- Several storage locations, for example on different levels, can have the same node.
-- Ratliff/Rosenthal calculates the distances from ``LayoutParameters`` instead of the graph.
-
-``layout.router_arguments()`` returns the values of the layout that a router needs. With ``aisles=True``, it also
-returns the dimensions for Ratliff/Rosenthal.
-
-A layout with ``LayoutType.CONVENTIONAL`` is checked when it is created. ``n_pick_locations`` is not compared with
-the graph, because some data sets contain only the locations that are used. An error names the problem if
-
-- an edge has no length, or a negative one,
-- the graph has another number of aisles than ``n_aisles``, or than ``n_aisles * lanes_per_aisle`` if each side of
-  an aisle has its own nodes,
+- the parameters state another number of aisles or lanes than the graph has,
 - an aisle has no node on the front or on the rear cross aisle,
 - two adjacent aisles are not connected there,
 - a distance in the parameters differs from the graph, or
 - the graph has a shorter way between two aisles than the cross aisle, for example through the depot.
 
-A layout with ``LayoutType.UNCONVENTIONAL`` has no parameters. Routers that need parallel aisles raise an error
-for it.
+Only ``n_pick_locations`` is not compared with the graph, because some data sets contain only the locations that
+are used. A layout with ``LayoutType.UNCONVENTIONAL`` has no parameters, and routers that need parallel aisles
+raise an error for it.
 
 Several blocks
 ~~~~~~~~~~~~~~
@@ -157,8 +111,9 @@ other edges.
 .. literalinclude:: ../../examples/layouts.py
    :pyobject: start_at_any_aisle
 
-At present, only the exact methods choose the best aisle for the start. The heuristics always begin at
-``closest_node_to_start``.
+The exact methods choose the best aisles for the start and the end. The heuristics start at the first aisle that
+they visit, and the tour ends at the last one. Ratliff/Rosenthal cannot be used, because it needs a depot at one
+aisle.
 
 Your own layout
 ~~~~~~~~~~~~~~~
@@ -190,7 +145,8 @@ Storage
 .. image:: _generated/warehouse_storage.svg
    :alt: Warehouse with shirts at two storage locations and mugs at one.
 
-A ``Location`` is a place, and a ``Stock`` is the number of items of one article at a location.
+A ``Location`` is a place, and a ``Stock`` is the number of items of one article at a location. Places above each
+other are separate locations with the same node, and they differ in their ``location_id``.
 ``StorageLocations`` contains all locations and the stock. An article can be stored at one location (dedicated
 storage) or at several locations (scattered storage).
 

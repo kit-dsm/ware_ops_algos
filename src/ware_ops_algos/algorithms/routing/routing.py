@@ -14,12 +14,12 @@
   https://doi.org/10.1287/opre.31.3.507
 """
 
+from collections.abc import Hashable
 from typing import Optional
 from collections import defaultdict
 
 import networkx as nx
 import numpy as np
-import pandas as pd
 from abc import ABC, abstractmethod
 from gurobipy import GRB
 from matplotlib import pyplot as plt
@@ -27,7 +27,9 @@ import gurobipy as gp
 
 from ware_ops_algos.algorithms.algorithm_interfaces import Algorithm, RoutingSolution, Route, PickPosition, RouteNode, NodeType, \
     BatchObject, WarehouseOrder
-from ware_ops_algos.domain_models import Order, OrderPosition, Article, StorageLocations
+from ware_ops_algos.domain_models import (
+    Article, LayoutData, LayoutParameters, Order, OrderPosition, StorageLocations,
+)
 from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import (
     equivalence_classes,
     cross_aisle_mapping,
@@ -51,40 +53,48 @@ def check_solved(mdl: gp.Model, time_limit: float | None) -> bool:
 
 
 class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
+    """Base class of all routers.
+
+    Args:
+        layout: Layout of the warehouse.
+        gen_tour: Return the nodes of the path.
+        gen_item_sequence: Return the picks in the order in which they are visited.
+        start_node: Node at which the tours start, if it is not the start of the layout.
+        end_node: Node at which the tours end, if it is not the end of the layout.
+    """
+
     def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int] | None = None,
-                 min_aisle_position: int | None = None,
-                 max_aisle_position: int | None = None,
+                 layout: LayoutData,
                  gen_tour: bool = False,
                  gen_item_sequence: bool = False,
-                 node_list: list[tuple[float, float]] = None,
-                 node_to_idx: dict = None,
-                 idx_to_node: dict = None,
-                 distance_matrix: pd.DataFrame | None = None,
-                 predecessor_matrix: np.array = None,
+                 start_node: Hashable | None = None,
+                 end_node: Hashable | None = None,
                  **kwargs):
         super().__init__(**kwargs)
+        if not isinstance(layout, LayoutData):
+            raise TypeError(f"{type(self).__name__} needs a LayoutData, not {type(layout).__name__}")
 
-        self.start_node = start_node
-        self.end_node = end_node
-        self.closest_node_to_start = closest_node_to_start
-        self.min_aisle_position = min_aisle_position
-        self.max_aisle_position = max_aisle_position
+        network = layout.layout_network
+        self.layout = layout
+        self.start_node = network.start_node if start_node is None else start_node
+        self.end_node = network.end_node if end_node is None else end_node
+        for name in ("start_node", "end_node"):
+            if getattr(self, name) not in network.graph:
+                raise ValueError(f"the {name} {getattr(self, name)} is not in the graph")
+        self.min_aisle_position, self.max_aisle_position = (
+            layout.graph_data.cross_aisles if layout.graph_data else (None, None))
 
-        self.pick_list: Optional[list[PickPosition]] = None
-        self.distance_matrix = distance_matrix
-        if self.distance_matrix is not None:
-            self._dist_array = distance_matrix.values
-            self._node_to_idx = {node: idx for idx, node in enumerate(distance_matrix.index)}
-        self.predecessor_matrix = predecessor_matrix
-        self.node_list: list[tuple[float, float]] = node_list
-        self.node_to_idx = node_to_idx
-        self.idx_to_node = idx_to_node
+        self.distance_matrix = network.distance_matrix
+        self._dist_array = self.distance_matrix.values
+        self._node_to_idx = {node: idx for idx, node in enumerate(self.distance_matrix.index)}
+        # The predecessors follow the nodes of the graph. The distances that the data states can have another order.
+        self.predecessor_matrix = network.predecessor_matrix
+        self.node_list = network.node_list
+        self.node_to_idx = {node: idx for idx, node in enumerate(self.node_list)}
+
         self.gen_item_sequence = gen_item_sequence
         self.gen_tour = gen_tour
-        # self.algo_name = None
+        self.pick_list: Optional[list[PickPosition]] = None
         self.nodes: list[RouteNode] = []
         self.distance = 0
 
@@ -92,12 +102,12 @@ class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
 
         self.execution_time = None
 
-    def _require_aisles(self, **values) -> None:
-        """Raise an error if a value is missing that only parallel aisles have."""
-        missing = [name for name, value in values.items() if value is None]
-        if missing:
-            raise ValueError(f"{type(self).__name__} needs parallel aisles, but {', '.join(missing)} is missing. "
+    def _require_aisles(self) -> LayoutParameters:
+        """Return the parameters of the layout, or raise an error if it has no parallel aisles."""
+        if self.layout.graph_data is None:
+            raise ValueError(f"{type(self).__name__} needs parallel aisles, but the layout is unconventional. "
                              f"NearestNeighbourhoodRouting and ExactTSPRoutingDistance can be used for any layout")
+        return self.layout.graph_data
 
     def solve(self, batch: BatchObject) -> RoutingSolution:
         """Determine the tour for one batch."""
@@ -167,7 +177,7 @@ class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
         path_indices.append(source_idx)
         path_indices.reverse()
 
-        path_nodes = [RouteNode(self.idx_to_node[idx], NodeType.ROUTE)
+        path_nodes = [RouteNode(self.node_list[idx], NodeType.ROUTE)
                       for idx in path_indices]
         self.nodes.extend(path_nodes if with_last_element else path_nodes[:-1])
 
@@ -175,20 +185,18 @@ class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
 class HeuristicRouting(Routing, ABC):
     """Base class of the routing heuristics.
 
-    The heuristics assume parallel aisles between a front cross aisle at `min_aisle_position` and a rear
-    cross aisle at `max_aisle_position`. The picker reaches the storage locations on both sides of an
-    aisle and can turn around at any position. In a warehouse with two blocks, each aisle is treated as
-    continuous from front to rear, and the middle cross aisle is not used as a separate block boundary.
-    Except for nearest neighbor, the heuristics use it only on the path from the last pick to the end
-    point.
+    The heuristics assume parallel aisles between a front and a rear cross aisle. The picker reaches the storage locations on both sides of an
+    aisle and can turn around at any position. With several blocks, an aisle is treated as one long aisle
+    from front to rear. Except for nearest neighbor, the heuristics use the cross aisles in the middle only
+    on the path from the last pick to the end point, and they do not consider one-way aisles, which can
+    cause detours.
 
-    The tour starts at `start_node` and reaches the aisles at `closest_node_to_start`. Midpoint and
-    Largest gap require this node to be at the front, which is not checked. If it is not at the first
-    aisle containing picks, both still follow the front cross aisle from left to right, which can lengthen
-    the tour. The other heuristics also accept a node at the rear. At the end of the tour, the picker takes
-    the shortest path to `end_node` or, with `fixed_depot=False`, to the front of the current aisle.
+    The picker walks from the start directly to the first aisle that the heuristic visits, and enters it at
+    the front or at the rear, whichever is closer to the start. Midpoint and Largest gap are designed for a
+    start at the front. If it is at the rear, their tours can be long. After the last pick, the picker takes
+    the shortest path to the end.
 
-    All distances are taken from `distance_matrix`. The pick list must contain at least one pick, and the
+    All distances are taken from the `LayoutNetwork`. The pick list must contain at least one pick, and the
     capacity of the cart is not considered. Since `solve()` resets the router, the same router can be used
     for several pick lists.
 
@@ -196,33 +204,16 @@ class HeuristicRouting(Routing, ABC):
     """
     needs_aisles = True
 
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
-                 distance_matrix,
-                 predecessor_matrix,
-                 fixed_depot=True,
-                 **kwargs):
-
-        super().__init__(start_node=start_node, end_node=end_node, closest_node_to_start=closest_node_to_start,
-                         min_aisle_position=min_aisle_position, max_aisle_position=max_aisle_position,
-                         distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, **kwargs)
+    def __init__(self, layout: LayoutData, **kwargs):
+        super().__init__(layout, **kwargs)
         if self.needs_aisles:
-            self._require_aisles(min_aisle_position=min_aisle_position, max_aisle_position=max_aisle_position)
-        self.fixed_depot = fixed_depot
+            self._require_aisles()
 
-    def _determine_walking_direction(self, current_source: tuple) -> bool:
-        if current_source[1] == self.min_aisle_position:
-            return True
-        elif current_source[1] == self.max_aisle_position:
-            return False
-        else:
-            raise ValueError(f"Start node is not connected to the beginning or end of the aisle. "
-                             f"Min aisle: {self.min_aisle_position}, Max aisle: {self.max_aisle_position},"
-                             f"Current source: {current_source}")
+    def _walk_to_first_aisle(self, aisle: int) -> tuple:
+        """Walk from the start to the front or to the rear of an aisle, whichever is closer."""
+        front, rear = (aisle, self.min_aisle_position), (aisle, self.max_aisle_position)
+        at_rear = self._get_distance(self.start_node, rear) < self._get_distance(self.start_node, front)
+        return self._walk_to_target(self.start_node, rear if at_rear else front)
 
     def _walk_to_target(self, source: tuple, target: tuple, target_is_pick_node: bool = False, target_is_end_node: bool = False) -> tuple:
         if self.gen_tour:
@@ -283,45 +274,23 @@ class HeuristicRouting(Routing, ABC):
         return sorted(aisle_y_values) if walking_up else sorted(aisle_y_values, reverse=True)
 
     def _go_to_end_node(self, current_source: tuple):
-        if self.fixed_depot:
-            end_node = self.end_node
-        else:
-            entry_points = self._get_aisle_entry_points()
-            current_aisle_x = current_source[0]
-            current_aisle_y = entry_points[current_aisle_x][1]
-            end_node = (current_aisle_x, current_aisle_y)
-            node_idx = self.node_to_idx[end_node]
-        self._walk_to_target(current_source, end_node, target_is_end_node=True)
+        self._walk_to_target(current_source, self.end_node, target_is_end_node=True)
 
 
 class SShapeRouting(HeuristicRouting):
     """The aisles containing picks are visited from left to right and traversed completely, alternately
     from front to rear and from rear to front. The last aisle is left on the shortest path to the end
-    point, so the picker turns around after the last pick if this aisle was entered from the front. If the
-    tour does not start at the first aisle containing picks, the picker moves to this aisle first.
+    point, so the picker turns around after the last pick if this aisle was entered from the front.
 
     Hall (1993), as described in Lüke et al. (2024).
     """
     algo_name = "SShapeRouting"
 
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
-                 distance_matrix,
-                 predecessor_matrix,
-                 fixed_depot=True,
-                 **kwargs):
-        super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
-
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
-        current_source = self._walk_to_target(self.start_node, self.closest_node_to_start)
-        walking_up = not self._determine_walking_direction(current_source)
+        current_source = self._walk_to_first_aisle(self._get_min_aisle())
+        walking_up = current_source[1] != self.min_aisle_position  # changes in the first aisle
 
         while self.current_order:
             aisle_min = self._get_min_aisle()
@@ -337,35 +306,23 @@ class SShapeRouting(HeuristicRouting):
 
 class ReturnRouting(HeuristicRouting):
     """The aisles containing picks are visited from left to right. Each of them is entered from the front
-    cross aisle, followed up to the last pick and left at the front again. If the tour starts at the rear
-    cross aisle, every aisle is entered and left at the rear instead.
+    cross aisle, followed up to the last pick and left at the front again. If the start is closer to the
+    rear, every aisle is entered and left at the rear instead.
 
     Petersen (1997), as described in Lüke et al. (2024).
     """
     algo_name = "ReturnRouting"
 
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
-                 distance_matrix,
-                 predecessor_matrix,
-                 fixed_depot=True,
-                 **kwargs):
-        super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
-
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
 
-        current_source = self._walk_to_target(self.start_node, self.closest_node_to_start)
+        aisles = self._get_aisle_list()
+        current_source = self._walk_to_first_aisle(aisles[0])
         front = current_source[1]
 
         # Every aisle is entered and left at the front.
-        for aisle in self._get_aisle_list():
+        for aisle in aisles:
             current_source = self._walk_to_target(current_source, (aisle, front))
             for y in self._get_sorted_y_values_for_current_aisle(current_source, front == self.min_aisle_position):
                 current_source = self._walk_to_target(current_source, (aisle, y), target_is_pick_node=True)
@@ -382,25 +339,13 @@ class MidpointRouting(HeuristicRouting):
     cross aisle and picks in the rear half from the rear cross aisle. If the rear half contains no picks,
     every aisle is entered and left at the front.
 
-    A pick exactly in the middle belongs to the front half. If only one aisle contains picks, the picker
+    The middle is determined by the numbers of the storage locations and not by the distance. A pick exactly
+    in the middle belongs to the front half. If only one aisle contains picks, the picker
     turns around after the last pick.
 
     Hall (1993), as described in Lüke et al. (2024).
     """
     algo_name = "MidpointRouting"
-
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
-                 distance_matrix,
-                 predecessor_matrix,
-                 fixed_depot=True,
-                 **kwargs):
-        super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
 
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
         """
@@ -410,13 +355,13 @@ class MidpointRouting(HeuristicRouting):
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
 
-        current_source = self._walk_to_target(self.start_node, self.closest_node_to_start)
         mid_point = (self.min_aisle_position + self.max_aisle_position) / 2
 
         orders_lower_half, orders_upper_half = self.split_orders_by_pickzone(self.current_order, mid_point)
 
         if not orders_upper_half:
             # Nothing is picked in the upper half: enter every aisle at the front and turn around.
+            current_source = self._walk_to_first_aisle(self._get_min_aisle())
             while self.current_order:
                 current_source = self._process_aisle(current_source, self._get_min_aisle(), walking_up=False)
 
@@ -435,6 +380,10 @@ class MidpointRouting(HeuristicRouting):
                     orders_lower_half.remove(order)
                     orders_upper_half.append(order)
 
+            first_aisle = (min(pos.pick_node[0] for pos in orders_lower_half) if orders_lower_half else
+                           max(pos.pick_node[0] for pos in orders_upper_half))
+            current_source = self._walk_to_first_aisle(first_aisle)
+
             # Process orders in the lower half of the warehouse
             self.current_order = orders_lower_half
             current_source = self._process_lower_half(current_source, max_aisle_lower_part)
@@ -446,6 +395,7 @@ class MidpointRouting(HeuristicRouting):
 
         else:
             # If there are no orders in the lower half, process only the upper half
+            current_source = self._walk_to_first_aisle(self._get_max_aisle())
             current_source = self._process_upper_half(current_source, -99)
 
         # Walk to the end node after completing all orders
@@ -564,20 +514,6 @@ class LargestGapRouting(HeuristicRouting):
     """
     algo_name = "LargestGapRouting"
 
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
-                 distance_matrix,
-                 predecessor_matrix,
-                 fixed_depot=True,
-                 **kwargs):
-
-        super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
-
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
         """
         Executes the Largest Gap Routing algorithm. This strategy identifies the largest gap between
@@ -585,10 +521,6 @@ class LargestGapRouting(HeuristicRouting):
         """
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
-
-        # Initialize routing by moving into the storage area
-        # current_source = self._walk_from_start_to_graph()
-        current_source = self._walk_to_target(self.start_node, self.closest_node_to_start)
 
         aisle_max = self._get_max_aisle()
         aisle_list = self._get_aisle_list()
@@ -604,8 +536,9 @@ class LargestGapRouting(HeuristicRouting):
             # if there is only one aisle, we can start directly with the first aisle
             aisle_list = aisle_list[:1]
 
+        current_source = self._walk_to_first_aisle(aisle_list[0])
         for next_aisle in aisle_list:
-            if current_source[0] is not next_aisle:
+            if current_source[0] != next_aisle:
                 current_source = self._walk_to_target(current_source, (next_aisle, current_source[1]))
 
             target_y_values = self._get_sorted_y_values_for_current_aisle(current_source, True)
@@ -647,25 +580,12 @@ class LargestGapRouting(HeuristicRouting):
 
 
 class NearestNeighbourhoodRouting(HeuristicRouting):
-    """Beginning at `closest_node_to_start`, the picker always proceeds to the nearest remaining pick. If
+    """Beginning at the start, the picker always proceeds to the nearest remaining pick. If
     several picks are equally close, the one that comes first in the pick list is chosen. Since only the
     distances are used, the heuristic can be applied to any layout and any start point.
     """
     algo_name = "NearestNeighbourhoodRouting"
     needs_aisles = False
-
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
-                 distance_matrix,
-                 predecessor_matrix,
-                 fixed_depot=True,
-                 **kwargs):
-        super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
 
     def _walk_to_target(self, source, target, target_is_pick_node=False, target_is_end_node=False):
         if target_is_pick_node and hasattr(self, '_current_pick_nodes'):
@@ -678,7 +598,7 @@ class NearestNeighbourhoodRouting(HeuristicRouting):
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
 
-        current_source = self._walk_to_target(self.start_node, self.closest_node_to_start)
+        current_source = self.start_node
         self._current_pick_nodes = [pos.pick_node for pos in self.current_order]
 
         while self.current_order:
@@ -731,30 +651,6 @@ class UShapeRouting(HeuristicRouting):
 
     algo_name = "UShapeRouting"
 
-    def __init__(
-        self,
-        start_node: tuple[int, int],
-        end_node: tuple[int, int],
-        closest_node_to_start: tuple[int, int],
-        min_aisle_position: int,
-        max_aisle_position: int,
-        distance_matrix,
-        predecessor_matrix,
-        fixed_depot=True,
-        **kwargs,
-    ):
-        super().__init__(
-            start_node=start_node,
-            end_node=end_node,
-            closest_node_to_start=closest_node_to_start,
-            min_aisle_position=min_aisle_position,
-            max_aisle_position=max_aisle_position,
-            distance_matrix=distance_matrix,
-            predecessor_matrix=predecessor_matrix,
-            fixed_depot=fixed_depot,
-            **kwargs,
-        )
-
     def _rail_x_values(self) -> list[float]:
         nodes = list(self.distance_matrix.index)
 
@@ -778,7 +674,7 @@ class UShapeRouting(HeuristicRouting):
         rails = self._rail_x_values()
 
         if len(rails) % 2 != 0:
-            raise ValueError(f"Expected an even number of rails, got {len(rails)}: {rails}")
+            raise ValueError(f"UShapeRouting needs two lanes per aisle, but the layout has {len(rails)} lanes in total")
 
         return [
             (rails[i], rails[i + 1])  # left_x, right_x
@@ -813,18 +709,7 @@ class UShapeRouting(HeuristicRouting):
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
 
-        current_source = self._walk_to_target(
-            self.start_node,
-            self.closest_node_to_start,
-        )
-
-        if not self.current_order:
-            self._go_to_end_node(current_source)
-
-            return RoutingSolution(
-                algo_name=self.algo_name,
-                routes=[Route(distance=self.distance, nodes=self.nodes)],
-            )
+        current_source = self.start_node
 
         rails_with_picks = {
             pos.pick_node[0]
@@ -876,19 +761,6 @@ class PickListRouting(HeuristicRouting):
     algo_name = "PickListRouting"
     needs_aisles = False
 
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
-                 distance_matrix,
-                 predecessor_matrix,
-                 **kwargs):
-
-        super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, **kwargs)
-
     def _run(self, input_data: list[PickPosition]) -> RoutingSolution:
         self.current_order = list(input_data)  # needed for _walk_to_target bookkeeping
 
@@ -912,10 +784,8 @@ class PickListRouting(HeuristicRouting):
 class ExactRouting(Routing, ABC):
     """Base class of the exact methods that use Gurobi."""
 
-    def __init__(self,
-                 start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: dict, big_m, set_time_limit, **kwargs):
-        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, **kwargs)
+    def __init__(self, layout: LayoutData, big_m=1000, set_time_limit=300, **kwargs):
+        super().__init__(layout, **kwargs)
 
         self.big_m = big_m
         self.time_limit = set_time_limit
@@ -937,10 +807,8 @@ class ExactTSPRouting(ExactRouting):
     models and therefore to short pick lists.
     """
 
-    def __init__(self,
-                 start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: dict, big_m, set_time_limit, **kwargs):
-        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, big_m=big_m, set_time_limit=set_time_limit, **kwargs)
+    def __init__(self, layout: LayoutData, **kwargs):
+        super().__init__(layout, **kwargs)
 
         self.T = None
 
@@ -1047,13 +915,6 @@ class ExactTSPRoutingDistance(ExactTSPRouting):
     """Minimizes the distance of the tour. The default time limit is 300 seconds."""
     algo_name = "ExactTSPRoutingDistance"
 
-    def __init__(self,
-                 start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: np.array, gen_tour, gen_item_sequence, big_m=1000,
-                 set_time_limit=300, **kwargs):
-        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix,
-                         gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m, set_time_limit=set_time_limit, **kwargs)
-
     def _set_exact_routing_parameters(self):
         """Sets the parameters for the exact routing algorithm."""
         self.length = len(self.current_order)
@@ -1092,15 +953,8 @@ class ExactTSPRoutingDistanceWithWeightPrecedence(ExactTSPRouting):
     """
     algo_name = "ExactTSPRoutingDistanceWithWeightPrecedence"
 
-    def __init__(self,
-                 start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: np.array, gen_tour, gen_item_sequence,
-                 articles: list[Article],
-                 big_m=1000,
-                 set_time_limit=300, **kwargs):
-        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix,
-                         gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m,
-                         set_time_limit=set_time_limit, **kwargs)
+    def __init__(self, layout: LayoutData, articles: list[Article], **kwargs):
+        super().__init__(layout, **kwargs)
         self.articles = articles
         self.weights = []
 
@@ -1158,50 +1012,54 @@ class RatliffRosenthalRouting(Routing):
     """Determines a shortest tour by dynamic programming. The aisles are considered from left to right. After
     each aisle, only the shortest of all partial tours that can be completed in the same way is kept.
 
-    The method requires a warehouse with one block. The aisles are numbered from 1 to `n_aisles` and the
+    The method requires a warehouse with one block and one lane per aisle. The aisles are numbered from 1 to `n_aisles` and the
     storage locations of each aisle from 1 to `n_pick_locations`. Adjacent aisles have the same distance
     everywhere, as do adjacent storage locations. The length of the tour is calculated from these
-    distances and not from `distance_matrix`. The start and the end point are connected to the front of the
-    same aisle. Both connections are counted with the length `dist_end`, and `dist_start` is not used.
+    distances and not from the graph. The start and the end are each connected to one node, at the front of
+    the same aisle. An error names the problem if the layout does not meet these conditions.
 
-    With `gen_tour`, the predecessor matrix and the node indices are required. The sequence of the picks is
-    returned only together with the path.
+    The sequence of the picks is returned only together with the path.
 
     Ratliff and Rosenthal (1983).
     """
     algo_name = "RatliffRosenthalRouting"
 
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
-                 n_aisles: int,
-                 n_pick_locations: int,
-                 dist_aisle: float,
-                 dist_pick_locations: float,
-                 dist_aisle_location: float,
-                 dist_start: float,
-                 dist_end: float,
-                 gen_tour: bool = False,
-                 gen_item_sequence: bool = False,
-                 **kwargs):
-        super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         gen_tour, gen_item_sequence, **kwargs)
-
-        self._require_aisles(n_aisles=n_aisles, n_pick_locations=n_pick_locations, dist_aisle=dist_aisle,
-                             dist_pick_locations=dist_pick_locations, dist_aisle_location=dist_aisle_location)
-        # self.algo_name = "RatliffRosenthal"
+    def __init__(self, layout: LayoutData, **kwargs):
+        super().__init__(layout, **kwargs)
+        parameters = self._require_aisles()
+        parameters.require("n_pick_locations", "dist_aisle", "dist_pick_locations",
+                           "dist_bottom_to_pick_location", "dist_top_to_pick_location")
+        if parameters.n_blocks != 1:
+            raise ValueError(f"{type(self).__name__} needs one block, but the layout has {parameters.n_blocks}")
+        if parameters.lanes_per_aisle != 1:
+            raise ValueError(f"{type(self).__name__} needs one lane per aisle, but the layout has "
+                             f"{parameters.lanes_per_aisle}")
+        if parameters.dist_bottom_to_pick_location != parameters.dist_top_to_pick_location:
+            raise ValueError(f"{type(self).__name__} needs the same distance to the front and to the rear cross aisle, "
+                             f"not {parameters.dist_bottom_to_pick_location} and "
+                             f"{parameters.dist_top_to_pick_location}")
         self.state_graph = nx.DiGraph()
-        self.n_aisles = n_aisles
-        self.n_pick_locations = n_pick_locations
-        self.dist_aisle = dist_aisle
-        self.dist_pick_locations = dist_pick_locations
-        self.dist_aisle_location = dist_aisle_location
-        self.dist_start = dist_start
-        self.dist_end = dist_end
-        self.depot = closest_node_to_start
+        self.n_aisles = parameters.n_aisles
+        self.n_pick_locations = parameters.n_pick_locations
+        self.dist_aisle = parameters.dist_aisle
+        self.dist_pick_locations = parameters.dist_pick_locations
+        self.dist_aisle_location = parameters.dist_bottom_to_pick_location
+        self.depot, self.dist_depot = self._find_depot()
+
+    def _find_depot(self) -> tuple[tuple, float]:
+        """The node at the front to which the start and the end are connected, and the length of both edges."""
+        graph = self.layout.layout_network.graph
+        leaving = graph[self.start_node]
+        arriving = graph.pred[self.end_node] if graph.is_directed() else graph[self.end_node]
+        for name, neighbors in (("start", leaving), ("end", arriving)):
+            if len(neighbors) != 1:
+                raise ValueError(f"{type(self).__name__} needs a {name} that is connected to one node, "
+                                 f"not to {len(neighbors)}")
+        (entry, first), (exit_, last) = *leaving.items(), *arriving.items()
+        if entry != exit_ or not isinstance(entry, tuple) or entry[1] != self.min_aisle_position:
+            raise ValueError(f"{type(self).__name__} needs a start and an end at the front of the same aisle, "
+                             f"but they are connected to {entry} and {exit_}")
+        return entry, first["weight"] + last["weight"]
 
     def _run(self, input_data: list[PickPosition]):
         """ Entry point for solving the routing problem. """
@@ -1328,7 +1186,7 @@ class RatliffRosenthalRouting(Routing):
             if action == 6 and aisle_orders:
                 continue
             cost, node = self.cost_fn_wrapper(aisle_orders, aisle_mapping[action])
-            cost += 2 * self.dist_end if self.depot[0] == 1 else 0
+            cost += self.dist_depot if self.depot[0] == 1 else 0
             from_state = (1, initial_state, "-")
             to_state = (1, table_I[initial_state][action], "+")
             self.state_graph.add_edge(from_state, to_state, weight=cost, action=action, action_node=node)
@@ -1353,7 +1211,7 @@ class RatliffRosenthalRouting(Routing):
                     current_eq_class = table_I[prev_eq_class][action]
                     cost, node = self.cost_fn_wrapper(aisle_orders, aisle_mapping[action])
                     if is_depot_aisle:
-                        cost += 2 * self.dist_end
+                        cost += self.dist_depot
                     if current_eq_class:
                         if cost < already_visited[current_eq_class]:
                             # Edges to the same state overwrite each other, only keep best
@@ -1558,8 +1416,8 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
 
     algo_name = "RatliffRosenthalScattered"
 
-    def __init__(self, storage_locations: StorageLocations, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, layout: LayoutData, storage_locations: StorageLocations, **kwargs):
+        super().__init__(layout, **kwargs)
         self.storage_locations = storage_locations
 
         self.state_graph: nx.MultiDiGraph = nx.MultiDiGraph()
@@ -1696,7 +1554,7 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
 
     def _add_aisle_transitions_for(self, j: int, prev_states: list):
         is_depot_aisle = (j == self.depot[0])
-        depot_cost = 2 * self.dist_end if is_depot_aisle else 0
+        depot_cost = self.dist_depot if is_depot_aisle else 0
         relevant_y = self._get_relevant_y(j)
 
         for prev_eq in prev_states:

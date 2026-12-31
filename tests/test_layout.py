@@ -39,8 +39,7 @@ def _layout(parameters, start=(1, 0), end=(3, 0)):
 
 def test_the_network_is_calculated_from_the_graph():
     network = _layout(PARAMETERS).layout_network
-    assert (network.closest_node_to_start, network.closest_node_to_end) == ((1, 0), (3, 0))
-    assert (network.dist_start, network.dist_end) == (7, 2)
+    assert network.distance_matrix.at["start", (2, 0)] == 7 + 5
     assert network.distance_matrix.at[(1, 1), (2, 2)] == 1 + 5 + 1 + 2
     assert network.node_list == list(network.graph.nodes) == list(network.distance_matrix.index)
     index = {node: i for i, node in enumerate(network.node_list)}
@@ -163,25 +162,29 @@ def test_a_conventional_layout_can_have_further_nodes_with_names():
 
     layout = _changed(add_packing_station)
     assert layout.layout_network.distance_matrix.at["packing", (1, 0)] == 12
-    route = SShapeRouting(**layout.router_arguments(), **FULL).solve(batch_at([(1, 2), (3, 7)])).route
+    route = SShapeRouting(layout, **FULL).solve(batch_at([(1, 2), (3, 7)])).route
     _check(layout, route, [(1, 2), (3, 7)])
 
 
-def _two_lanes(n_aisles=2, lanes_per_aisle=2):
+def _two_lanes(lanes_per_aisle=2, dist_aisle=18850):
+    """Two aisles with two lanes each: 3850 between the lanes of an aisle, 15000 to the next aisle."""
     graph = nx.Graph()
-    for x in (0, 1, 5, 6):
-        graph.add_weighted_edges_from([((x, 0), (x, 1), 2), ((x, 1), (x, 2), 2)])
+    for x in range(4):
+        graph.add_weighted_edges_from([((x, 0), (x, 1), 2000), ((x, 1), (x, 2), 2000)])
     for y in (0, 2):
-        graph.add_weighted_edges_from([((0, y), (1, y), 1), ((1, y), (5, y), 4), ((5, y), (6, y), 1)])
-    parameters = LayoutParameters(n_aisles, 1, lanes_per_aisle=lanes_per_aisle, dist_aisle=4)
+        graph.add_weighted_edges_from([((x, y), (x + 1, y), 15000 if x == 1 else 3850) for x in range(3)])
+    parameters = LayoutParameters(2, 1, lanes_per_aisle=lanes_per_aisle, dist_aisle=dist_aisle)
     return LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, (0, 0), (0, 0)), parameters)
 
 
 def test_an_aisle_can_have_two_lanes():
-    layout, nodes = _two_lanes(), [(1, 1), (5, 1)]
-    _check(layout, UShapeRouting(**layout.router_arguments(), **FULL).solve(batch_at(nodes)).route, nodes)
+    layout, nodes = _two_lanes(), [(1, 1), (2, 1)]
+    _check(layout, UShapeRouting(layout, **FULL).solve(batch_at(nodes)).route, nodes)
     with pytest.raises(ValueError, match=r"state 2 aisles with 1 lane\(s\) each, but the graph has 4"):
         _two_lanes(lanes_per_aisle=1)
+    for distance in (3850, 15000):
+        with pytest.raises(ValueError, match=f"state dist_aisle={distance}, but the graph has 18850"):
+            _two_lanes(dist_aisle=distance)
     with pytest.raises(ValueError, match="do not state the distance between the lanes"):
         generate_parallel_aisles(replace(PARAMETERS, lanes_per_aisle=2))
 
@@ -225,7 +228,6 @@ def test_stated_distances_are_kept():
     stated = pd.DataFrame([[0, 4, 7], [4, 0, 3], [7, 3, 0]], index=nodes, columns=nodes)
     network = LayoutNetwork(graph, "start", "start", stated)
     assert network.distance_matrix is stated
-    assert (network.closest_node_to_start, network.dist_start, network.dist_end) == ("a", 3, 3)
     assert network.node_list[network.predecessor_matrix[0, 2]] == "a"
 
 
@@ -234,30 +236,16 @@ def test_start_and_end_are_in_the_graph():
         LayoutNetwork(nx.path_graph(["a", "b"]), "a", "depot")
 
 
-def _start_with(edges):
-    """Three aisles with one storage location each, and a start with the given edges."""
-    graph = nx.Graph()
-    for x in (1, 2, 3):
-        graph.add_weighted_edges_from([((x, 0), (x, 1), 2), ((x, 1), (x, 2), 2)])
-    graph.add_weighted_edges_from([((x, y), (x + 1, y), 4) for x in (1, 2) for y in (0, 2)])
-    graph.add_weighted_edges_from(("start", node, length) for node, length in edges)
-    return graph
-
-
-@pytest.mark.parametrize(("edges", "closest", "distance"), [
-    ([((2, 0), 5)], (2, 0), 5),
-    ([((1, 0), 5), ((2, 0), 3), ((3, 0), 5)], (2, 0), 3),  # connected to every aisle
-    ([((1, 0), 2), ((2, 0), 2)], "start", 0),  # on the front cross aisle between two aisles
-])
-def test_the_tour_enters_the_aisles_at_the_nearest_node_or_at_the_start(edges, closest, distance):
-    network = LayoutNetwork(_start_with(edges), "start", "start")
-    assert network.closest_node_to_start == network.closest_node_to_end == closest
-    assert network.dist_start == network.dist_end == distance
-
-
-def test_a_start_at_the_corner_of_the_cross_aisle_is_its_own_entry():
-    network = LayoutNetwork(_start_with([]), (1, 0), (3, 0))
-    assert (network.closest_node_to_start, network.closest_node_to_end) == ((1, 0), (3, 0))
+def test_start_and_end_of_a_router_can_differ_from_the_layout():
+    layout = _layout(PARAMETERS)
+    assert SShapeRouting(layout).solve(batch_at([(2, 1)])).route.distance == 7 + 5 + 1 + 1 + 5 + 2
+    router = SShapeRouting(layout, start_node=(2, 0), end_node=(1, 0), **FULL)
+    route = router.solve(batch_at([(2, 1)])).route
+    assert (route.path[0], route.path[-1], route.distance) == ((2, 0), (1, 0), 1 + 1 + 5)
+    with pytest.raises(ValueError, match="the end_node depot is not in the graph"):
+        SShapeRouting(layout, end_node="depot")
+    with pytest.raises(TypeError, match="SShapeRouting needs a LayoutData, not LayoutNetwork"):
+        SShapeRouting(layout.layout_network)
 
 
 # ---- aisles of different length, a one-way aisle, a dead end and named nodes
@@ -298,7 +286,6 @@ def test_the_direction_of_an_aisle_is_respected():
     network = _irregular().layout_network
     assert network.distance_matrix.at["b2", "f2"] == 2
     assert network.distance_matrix.at["f2", "b2"] == 4 + 1 + 2 + 2 + 1 + 6 + 1  # through the first aisle
-    assert (network.closest_node_to_start, network.closest_node_to_end) == ("f1", "f1")
 
 
 @pytest.mark.parametrize("nodes", [["b1"], ["c2", "b2"], ["a3", "b1", "c2"], NODES])
@@ -308,9 +295,9 @@ def test_any_layout_can_be_used_without_parallel_aisles(nodes):
     distance = network.distance_matrix.at
     shortest = min(sum(distance[a, b] for a, b in pairwise(["dock", *tour, "dock"])) for tour in permutations(nodes))
     cart = PickCart([DimensionType.ITEMS], [9])
-    routes = [router(**layout.router_arguments(), **FULL).solve(batch).route
+    routes = [router(layout, **FULL).solve(batch).route
               for router in (NearestNeighbourhoodRouting, ExactTSPRoutingDistance)]
-    routes += ExactCombinedBatchingRouting(**layout.router_arguments(), pick_cart=cart, **FULL).solve(batch.orders).routes
+    routes += ExactCombinedBatchingRouting(layout, cart, **FULL).solve(batch.orders).routes
     for route in routes:
         check_solution(_domain(layout, nodes), [route])
         assert sorted(route.pick_nodes) == sorted(nodes)
@@ -324,30 +311,42 @@ def test_any_layout_can_be_used_without_parallel_aisles(nodes):
     SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, UShapeRouting])
 def test_a_router_for_parallel_aisles_names_what_is_missing(router):
     with pytest.raises(ValueError, match=(
-            f"{router.__name__} needs parallel aisles, but min_aisle_position, max_aisle_position is missing")):
-        router(**_irregular().router_arguments())
+            f"{router.__name__} needs parallel aisles, but the layout is unconventional")):
+        router(_irregular())
 
 
-def test_ratliff_rosenthal_needs_all_distances_of_the_aisles():
-    with pytest.raises(ValueError, match="the layout has no parameters, but Ratliff/Rosenthal needs parallel aisles"):
-        _irregular().router_arguments(aisles=True)
-    layout = replace(_layout(PARAMETERS), graph_data=replace(PARAMETERS, dist_aisle=None))
-    arguments = layout.router_arguments(aisles=True)
+# ---- Ratliff/Rosenthal
+
+def _depot(*nodes):
+    """Three aisles with a depot that is connected to the given nodes, each with the length 6."""
+    graph = generate_parallel_aisles(PARAMETERS)
+    graph.add_weighted_edges_from(("depot", node, 6) for node in nodes)
+    return LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, "depot", "depot"), PARAMETERS)
+
+
+@pytest.mark.parametrize(("layout", "message"), [
+    (_irregular(), "needs parallel aisles, but the layout is unconventional"),
+    (replace(_layout(PARAMETERS), graph_data=replace(PARAMETERS, dist_aisle=None)), "do not state dist_aisle"),
+    (_layout(replace(PARAMETERS, n_blocks=2)), "needs one block, but the layout has 2"),
+    (_layout(replace(PARAMETERS, dist_top_to_pick_location=3)),
+     "needs the same distance to the front and to the rear cross aisle, not 1 and 3"),
+    (_depot((1, 0), (2, 0)), "needs a start that is connected to one node, not to 2"),
+    (start_at_any_aisle(), "needs a start that is connected to one node, not to 4"),
+    (_layout(PARAMETERS), r"at the front of the same aisle, but they are connected to \(1, 0\) and \(3, 0\)"),
+    (_depot((2, 5)), r"at the front of the same aisle, but they are connected to \(2, 5\) and \(2, 5\)"),
+])
+def test_ratliff_rosenthal_names_what_does_not_fit(layout, message):
     storage = StorageLocations(StorageType.SCATTERED, [])
-    for create in (RatliffRosenthalRouting, lambda **kwargs: RatliffRosenthalScatteredRouting(storage, **kwargs)):
-        with pytest.raises(ValueError, match="needs parallel aisles, but dist_aisle is missing"):
-            create(**arguments)
+    for create in (RatliffRosenthalRouting, lambda layout: RatliffRosenthalScatteredRouting(layout, storage)):
+        with pytest.raises(ValueError, match=message):
+            create(layout)
 
 
-def test_the_same_arguments_fit_every_router():
-    layout = Warehouse(4, 4).layout
-    for router in (SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, UShapeRouting,
-                   NearestNeighbourhoodRouting, ExactTSPRoutingDistance):
-        router(**layout.router_arguments(), **FULL)
-    RatliffRosenthalRouting(**layout.router_arguments(aisles=True))
-    RatliffRosenthalScatteredRouting(StorageLocations(StorageType.SCATTERED, []),
-                                     **layout.router_arguments(aisles=True))
-    ExactCombinedBatchingRouting(**layout.router_arguments(), pick_cart=PickCart([DimensionType.ITEMS], [4]))
+def test_ratliff_rosenthal_counts_the_way_from_the_start_and_the_way_to_the_end():
+    layout, nodes = _layout(PARAMETERS, (2, 0), (2, 0)), [(1, 2), (2, 4), (3, 1)]
+    route = RatliffRosenthalRouting(layout, **FULL).solve(batch_at(nodes)).route
+    _check(layout, route, nodes)
+    assert route.distance == ExactTSPRoutingDistance(layout).solve(batch_at(nodes)).route.distance
 
 
 # ---- valid tours for every layout with parallel aisles
@@ -382,19 +381,48 @@ def test_every_heuristic_returns_a_valid_tour(router, n_blocks, rear, start, end
     rng = random.Random(n_blocks)
     for n_picks in (1, 1, 2, 3, 5, 8, 12):
         nodes = rng.sample(locations, n_picks)
-        _check(layout, router(**layout.router_arguments(), **FULL).solve(batch_at(nodes)).route, nodes)
+        _check(layout, router(layout, **FULL).solve(batch_at(nodes)).route, nodes)
 
 
 @pytest.mark.parametrize("router", [*HEURISTICS, UShapeRouting])
 def test_a_picker_can_start_and_end_at_any_aisle(router):
     layout, nodes = start_at_any_aisle(), [(3, 4), (4, 1), (3, 2)]
     assert layout.layout_network.distance_matrix.at[(1, 0), (4, 0)] == 9
-    _check(layout, router(**layout.router_arguments(), **FULL).solve(batch_at(nodes)).route, nodes)
+    route = router(layout, **FULL).solve(batch_at(nodes)).route
+    _check(layout, route, nodes)
+    if router is not UShapeRouting:
+        assert route.path[1] in ((3, 0), (4, 0))  # directly to an aisle with picks
+
+
+@pytest.mark.parametrize("router", [*HEURISTICS, UShapeRouting])
+@pytest.mark.parametrize("directed", [False, True])
+def test_a_depot_between_two_aisles_is_connected_to_both(router, directed):
+    parameters = replace(PARAMETERS, n_aisles=4)
+    graph = generate_parallel_aisles(parameters)
+    graph.add_weighted_edges_from([("depot", (2, 0), 3), ("depot", (3, 0), 4)])
+    if directed:
+        graph = graph.to_directed()
+    layout = LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, "depot", "depot"), parameters)
+    rng = random.Random(1)
+    locations = [(a, b) for a in range(1, 5) for b in range(1, 5)]
+    for n_picks in (1, 1, 2, 3, 5, 8, 12):
+        nodes = rng.sample(locations, n_picks)
+        _check(layout, router(layout, **FULL).solve(batch_at(nodes)).route, nodes)
+    if router is not UShapeRouting:  # it passes both lanes completely
+        for aisle, length in ((1, 3 + 5), (2, 3), (3, 4), (4, 4 + 5)):  # straight there and back
+            assert router(layout).solve(batch_at([(aisle, 1)])).route.distance == 2 * length + 2
+
+
+@pytest.mark.parametrize("router", HEURISTICS)
+def test_a_start_at_the_rear_leads_to_the_rear_of_the_first_aisle(router):
+    layout = _layout(PARAMETERS, (1, 5), (1, 5))
+    route = router(layout, **FULL).solve(batch_at([(2, 4)])).route
+    assert route.path[:4] == ["start", (1, 5), (2, 5), (2, 4)]
 
 
 def test_the_exact_tour_starts_and_ends_at_the_best_aisle():
     layout, nodes = start_at_any_aisle(), [(3, 4), (4, 1), (3, 2)]
-    route = ExactTSPRoutingDistance(**layout.router_arguments(), **FULL).solve(batch_at(nodes)).route
+    route = ExactTSPRoutingDistance(layout, **FULL).solve(batch_at(nodes)).route
     _check(layout, route, nodes)
     assert route.distance == 4 + 4 + 3 + 1 + 1  # aisle 3 up and down, then aisle 4
 
