@@ -93,7 +93,7 @@ def build_domain() -> BaseWarehouseDomain:
 
     pick_cart = PickCart(
         capacities=[6, 10, 10],
-        dimensions=[
+        dimensions_type=[
             DimensionType.ITEMS,
             DimensionType.WEIGHT,
             DimensionType.VOLUME,
@@ -134,7 +134,7 @@ def main() -> None:
     print(f"Orders: {len(domain.orders.orders)}")
     print(
         "Cart capacities:",
-        dict(zip((dimension.value for dimension in cart.dimensions), cart.capacities)),
+        dict(zip((dimension.value for dimension in cart.dimensions_type), cart.capacities)),
     )
 
 

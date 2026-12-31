@@ -28,29 +28,29 @@ class PickCart:
     Each single item has to fit into one box.
 
     Attributes:
-        dimensions: Measured quantities: items, orders, order lines, weight or volume. An order line that
+        dimensions_type: Measured quantities: items, orders, order lines, weight or volume. An order line that
             is picked at several storage locations counts once per location. Weight and volume are taken
             from the articles and must have the same unit as the capacity.
-        capacities: Capacity of one box in each dimension, in the order of `dimensions`.
+        capacities: Capacity of one box in each dimension, in the order of `dimensions_type`.
         n_boxes: Number of boxes on the cart.
         box_can_mix_orders: If true, the orders share the boxes, and only the total capacity of the cart is
             limited. If false, each box contains items of one order only, but an order can occupy several
             boxes.
     """
-    dimensions: list[DimensionType]
+    dimensions_type: list[DimensionType]
     capacities: list[float]
     n_boxes: int = 1
     box_can_mix_orders: bool = True
 
     def __post_init__(self):
-        if len(self.dimensions) != len(self.capacities):
-            raise ValueError(f"the cart has {len(self.dimensions)} dimensions, but {len(self.capacities)} "
+        if len(self.dimensions_type) != len(self.capacities):
+            raise ValueError(f"the cart has {len(self.dimensions_type)} dimensions, but {len(self.capacities)} "
                              f"capacities")
 
     @property
     def n_dimension(self) -> int:
         """Number of dimensions."""
-        return len(self.dimensions)
+        return len(self.dimensions_type)
 
 
 @dataclass
@@ -106,16 +106,3 @@ class Resources(BaseDomainObject):
         if any(cart != carts[0] for cart in carts):
             raise ValueError("the pickers have different carts")
         return carts[0] if carts else None
-
-    def get_features(self) -> dict[str, any]:
-        features = {}
-
-        # Aggregate features
-        features["n_resources"] = len(self.resources)
-
-        features["capacity"] = any(r.pick_cart is not None for r in self.resources)
-        features["capacities"] = True
-        features["dimensions_type"] = True
-        features["speed"] = any(r.speed is not None for r in self.resources)
-        features["time_per_pick"] = any(r.time_per_pick is not None for r in self.resources)
-        return features

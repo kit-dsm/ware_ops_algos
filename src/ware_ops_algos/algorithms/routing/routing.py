@@ -1006,7 +1006,8 @@ class RatliffRosenthalRouting(Routing):
         self.n_pick_locations = parameters.n_pick_locations
         self.dist_aisle = parameters.dist_aisle
         self.dist_pick_locations = parameters.dist_pick_locations
-        self.dist_aisle_location = parameters.dist_front_to_pick_location
+        self.dist_front_to_pick_location = parameters.dist_front_to_pick_location
+        self.dist_rear_to_pick_location = parameters.dist_rear_to_pick_location
         self.depot, self.dist_depot = self._find_depot()
 
     def _find_depot(self) -> tuple[tuple, float]:
@@ -1101,18 +1102,19 @@ class RatliffRosenthalRouting(Routing):
         return max(gaps, key=lambda x: x[0], default=(0, (None, None)))
 
     def one_pass(self):
-        return self.dist_pick_locations * (self.n_pick_locations - 1) + 2 * self.dist_aisle_location
+        return self.dist_pick_locations * (self.n_pick_locations - 1) + (
+            self.dist_front_to_pick_location + self.dist_rear_to_pick_location)
 
     def two_pass(self):
         return 2 * self.one_pass()
 
     def top(self, pick_node_y: int):
         distance = (self.n_pick_locations - pick_node_y) * self.dist_pick_locations
-        return 2 * distance + 2 * self.dist_aisle_location
+        return 2 * distance + 2 * self.dist_rear_to_pick_location
 
     def bottom(self, pick_node_y: int):
         distance = (pick_node_y - 1) * self.dist_pick_locations
-        return 2 * distance + 2 * self.dist_aisle_location
+        return 2 * distance + 2 * self.dist_front_to_pick_location
 
     def gap(self, gap_size: int):
         return 2 * self.one_pass() - 2 * gap_size

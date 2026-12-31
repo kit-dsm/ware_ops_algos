@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from enum import Enum
 from itertools import pairwise
 from math import isclose, isfinite
@@ -246,18 +246,3 @@ class LayoutData(BaseDomainObject):
         if stated is not None and not isclose(stated, distance, abs_tol=1e-9):
             raise ValueError(f"the parameters state {name}={stated:g}, but the graph has {distance:g} "
                              f"from {source} to {target}")
-
-    def get_features(self) -> dict[str, any]:
-        network = self.layout_network
-        values = {name: getattr(network, name) for name in (
-            "graph", "distance_matrix", "predecessor_matrix", "start_node", "end_node", "node_list")}
-        if self.layout_parameters:
-            values |= {f.name: getattr(self.layout_parameters, f.name) for f in fields(self.layout_parameters)}
-            values["front_cross_aisle"], values["rear_cross_aisle"] = self.layout_parameters.cross_aisles
-        features = {}
-        for name, value in values.items():
-            if isinstance(value, (nx.Graph, pd.DataFrame, np.ndarray)):
-                features[name] = True
-            elif value is not None:
-                features[name] = list(value) if isinstance(value, tuple) else value
-        return features

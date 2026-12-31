@@ -11,6 +11,7 @@ NOTEBOOK = Path(__file__).parents[1] / "examples" / "getting_started.ipynb"
 def test_the_notebook_runs(monkeypatch):
     plt.switch_backend("Agg")
     monkeypatch.setattr(plt, "show", plt.close)
+    monkeypatch.chdir(NOTEBOOK.parent)  # it reads the data card
     cells = json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]
     namespace = {}
     for cell in cells:

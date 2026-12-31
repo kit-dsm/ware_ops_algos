@@ -1,7 +1,7 @@
 from typing import Any, Dict, List
 import operator
 
-from ware_ops_algos.domain_models import BaseWarehouseDomain
+from ware_ops_algos.domain_models import BaseWarehouseDomain, DataCard
 from ware_ops_algos.algorithms.algorithm_cards import AlgorithmCard
 
 
@@ -62,7 +62,7 @@ class ConstraintEvaluator:
 
 class DomainAlgoMapper:
     """
-    Maps which algorithm are feasible for a given warehouse problem instance.
+    Selects the algorithms that can be used for the instances that a data card describes.
 
     The mapper checks whether algorithms can be executed on an instance by validating:
     1. Problem type compatibility (e.g., routing, batching, storage)
@@ -76,7 +76,7 @@ class DomainAlgoMapper:
         }
 
         mapper = DomainAlgoMapper(subproblems)
-        feasible_algos = mapper.filter(all_algorithms, warehouse_instance)
+        feasible_algos = mapper.filter(all_algorithms, data_card)
     """
 
     def __init__(self, subproblems: Dict[str, List[str]]):
@@ -89,19 +89,21 @@ class DomainAlgoMapper:
         self.subproblems = subproblems
         self.evaluator = ConstraintEvaluator()
 
-    def filter(self, algorithms: List['AlgorithmCard'], instance: 'BaseWarehouseDomain',
+    def filter(self, algorithms: List['AlgorithmCard'], instance: DataCard,
                verbose: bool = False) -> List['AlgorithmCard']:
         """
         Filter algorithms to find those feasible for the given instance.
 
         Args:
             algorithms: List of all available algorithms
-            instance: The warehouse problem instance
+            instance: Data card of the instances
             verbose: If True, print detailed filtering information
 
         Returns:
             List of algorithms that are feasible for this instance
         """
+        if isinstance(instance, BaseWarehouseDomain):
+            raise TypeError("the algorithms are selected with a data card, not with the domain")
         problem_compatible = self._filter_by_problem(algorithms, instance.problem_class, verbose)
 
         feasible_algorithms = self._filter_by_requirements(problem_compatible, instance, verbose)
@@ -139,7 +141,7 @@ class DomainAlgoMapper:
         return compatible_algorithms
 
     def _filter_by_requirements(self, algorithms: List['AlgorithmCard'],
-                                instance: 'BaseWarehouseDomain',
+                                instance: DataCard,
                                 verbose: bool = False) -> List['AlgorithmCard']:
         """
         Filter algorithms by domain requirements.
@@ -153,7 +155,7 @@ class DomainAlgoMapper:
 
         Args:
             algorithms: Algorithms to check
-            instance: The warehouse instance
+            instance: Data card of the instances
             verbose: If True, print detailed checks
 
         Returns:
@@ -170,14 +172,14 @@ class DomainAlgoMapper:
 
         return feasible_algorithms
 
-    def _is_feasible(self, algorithm: 'AlgorithmCard', instance: 'BaseWarehouseDomain',
+    def _is_feasible(self, algorithm: 'AlgorithmCard', instance: DataCard,
                      verbose: bool = False) -> bool:
         """
         Check if an algorithm is feasible for the given instance.
 
         Args:
             algorithm: The algorithm to check
-            instance: The warehouse instance
+            instance: Data card of the instances
             verbose: If True, print check details
 
         Returns:
@@ -207,29 +209,22 @@ class DomainAlgoMapper:
 
         return True
 
-    def _check_domain_requirements(self, domain_name: str, domain: Any,
+    def _check_domain_requirements(self, domain_name: str, domain: Dict[str, Any],
                                    requirements: Dict, verbose: bool = False) -> bool:
         """
         Check if a domain object satisfies the algorithm's requirements.
 
         Args:
             domain_name: Name of the domain (e.g., "layout", "resources")
-            domain: The actual domain object from the instance
+            domain: Type and features of this domain in the data card
             requirements: Algorithm's requirements for this domain
             verbose: If True, print check details
 
         Returns:
             True if all requirements are satisfied
         """
-        # Get domain properties
-        try:
-            domain_type = domain.get_type_value()
-        except:
-            domain_type = domain["type"]
-        try:
-            domain_features = domain.get_features()
-        except:
-            domain_features = domain["features"]
+        domain_type = domain["type"]
+        domain_features = domain["features"]
 
         # Get algorithm requirements
         required_types = requirements.get("type", [])

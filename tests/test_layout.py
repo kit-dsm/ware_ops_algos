@@ -275,7 +275,7 @@ def _order(nodes):
 def _domain(layout, nodes):
     cart = PickCart([DimensionType.ITEMS], [9])
     return BaseWarehouseDomain(
-        "SPRP", "distance", layout, Articles(ArticleType.STANDARD, [Article(i) for i in range(len(NODES))]),
+        "PRP", "distance", layout, Articles(ArticleType.STANDARD, [Article(i) for i in range(len(NODES))]),
         OrdersDomain(OrderType.STANDARD, [Order(1, order_positions=[
             OrderPosition(1, NODES.index(node), 1) for node in nodes])]),
         Resources(ResourceType.HUMAN, [Resource(0, pick_cart=cart)]),

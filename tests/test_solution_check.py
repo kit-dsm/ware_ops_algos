@@ -37,7 +37,7 @@ SCHEDULERS = [SPTScheduling, LPTScheduling, EDDScheduling, ERDScheduling, FIFOSc
 def _domain(warehouse, articles, stock, orders, resources):
     storage = StorageLocations(StorageType.SCATTERED, stock)
     return BaseWarehouseDomain(
-        "OBSRP", "tardiness", warehouse.layout,
+        "OBRSP", "tardiness", warehouse.layout,
         Articles(ArticleType.STANDARD, articles), OrdersDomain(OrderType.STANDARD, orders),
         Resources(ResourceType.HUMAN, resources), storage)
 
