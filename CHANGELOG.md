@@ -35,9 +35,32 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `RatliffRosenthalScatteredRouting.solve_orders(orders)` determines one tour for each order. It takes the
   items from a copy of the stock and keeps `order_id` and the dates.
 - `check_solution` raises an error if several batches have the same `batch_id`.
+- `LayoutNetwork` gets only the graph, the start and the end. It calculates `distance_matrix`,
+  `predecessor_matrix`, `node_list`, `closest_node_to_start`, `closest_node_to_end`, `dist_start` and `dist_end`.
+  Distances that the data states are kept. The direction of a directed graph is respected.
+- `generate_parallel_aisles(parameters)` returns the graph of one or several blocks, and
+  `generate_from_arcs(vertices, arcs)` the graph of a data file. The depot is connected with `graph.add_edge`.
+  Two blocks share one cross aisle. The distances at the front and at the rear of the aisles can differ.
+- `LayoutParameters` describes only the aisles. It now has `min_aisle_position` and `max_aisle_position`. A value
+  that the data does not state is `None`. The positions of the cross aisles are calculated if they are not
+  stated.
+- `LayoutData` always has a `layout_network`. A conventional layout needs its parameters, and an unconventional
+  one has none.
+- `LayoutParameters.lanes_per_aisle` is the number of lanes of an aisle, for example 2 if each side has its own
+  nodes. `cross_aisles` returns the positions of the front and rear cross aisle.
+- `LayoutNetwork` raises an error if an edge has no weight, or if the weight is negative or not a number. Before,
+  a missing weight counted as 1.
+- `LayoutData` checks a conventional layout: the number of aisles is right, every aisle reaches the front and rear cross aisle, adjacent aisles
+  are connected there, no way between them is shorter, and the stated distances are those of the graph.
+- Drawings use the coordinates of a node if it has no attribute `pos`.
+- `LayoutData.router_arguments()` returns what a router needs from the layout.
+- Routers that need parallel aisles raise an error if the layout does not state them.
 
 ### Corrected
 
+- `check_solution` accepts layouts in which the nodes have names.
+- `ExactCombinedBatchingRouting` uses the distances in the right direction. Results change only if the way from a
+  to b is not as long as the way back.
 - The nodes of `ExactCombinedBatchingRouting` contain only the tour of the batch and its picks. Before,
   `annotated_route` contained the tours of the previous batches as well and no picks.
 - SPT, LPT, MS, MDD and EDD with SPT sort the tours by the times of the picker who is free. Before, they
@@ -48,6 +71,14 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `CobotPicker` and `ManualPicker`, and `tpe`, `capacity`, `available`, `occupied` and `current_location` of
   `Resource`. The state of a run belongs to the simulation.
 - `StorageLocation`, `StorageSlot`, `Position` and `StorageLocations.location_article_mapping`.
+- `start_location`, `end_location`, `start_connection_point`, `end_connection_point`, `dist_start`, `dist_end`,
+  `dist_change_aisle`, `dist_cross_aisle` and `depot_location` of `LayoutParameters`, and `shortest_paths` of
+  `LayoutNetwork`.
+- `ShelfStorageGraphGenerator`, `MultiBlockShelfStorageGraphGenerator`, `ExplicitGraphGenerator`,
+  `GraphGeneratorBase`, `GraphParameters` and `GraphExplicitRepresentation`.
+- `distance_matrix_generator`, `distance_matrix_generator_scipy`, `distance_matrix_generator_from_shortest_paths`,
+  `tour_matrix_generator` and `predecessor_matrix_generator`. `LayoutNetwork` calculates these values.
+- The module `algorithms.routing.routing_and_batching`, which nothing used.
 - `CombinedRoutingSolution`, `Route.service_time` and `AlgorithmSolution.provenance`.
 
 ## 0.4.0 (2026-12-29)

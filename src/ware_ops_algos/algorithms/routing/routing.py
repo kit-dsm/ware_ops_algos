@@ -54,9 +54,9 @@ class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
     def __init__(self,
                  start_node: tuple[int, int],
                  end_node: tuple[int, int],
-                 closest_node_to_start: tuple[int, int],
-                 min_aisle_position: int,
-                 max_aisle_position: int,
+                 closest_node_to_start: tuple[int, int] | None = None,
+                 min_aisle_position: int | None = None,
+                 max_aisle_position: int | None = None,
                  gen_tour: bool = False,
                  gen_item_sequence: bool = False,
                  node_list: list[tuple[float, float]] = None,
@@ -91,6 +91,13 @@ class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
         self.current_order: Optional[list[PickPosition]] = None
 
         self.execution_time = None
+
+    def _require_aisles(self, **values) -> None:
+        """Raise an error if a value is missing that only parallel aisles have."""
+        missing = [name for name, value in values.items() if value is None]
+        if missing:
+            raise ValueError(f"{type(self).__name__} needs parallel aisles, but {', '.join(missing)} is missing. "
+                             f"NearestNeighbourhoodRouting and ExactTSPRoutingDistance can be used for any layout")
 
     def solve(self, batch: BatchObject) -> RoutingSolution:
         """Determine the tour for one batch."""
@@ -187,6 +194,7 @@ class HeuristicRouting(Routing, ABC):
 
     The assumptions about the aisles do not apply to `UShapeRouting`, which requires a different graph.
     """
+    needs_aisles = True
 
     def __init__(self,
                  start_node: tuple[int, int],
@@ -202,6 +210,8 @@ class HeuristicRouting(Routing, ABC):
         super().__init__(start_node=start_node, end_node=end_node, closest_node_to_start=closest_node_to_start,
                          min_aisle_position=min_aisle_position, max_aisle_position=max_aisle_position,
                          distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, **kwargs)
+        if self.needs_aisles:
+            self._require_aisles(min_aisle_position=min_aisle_position, max_aisle_position=max_aisle_position)
         self.fixed_depot = fixed_depot
 
     def _determine_walking_direction(self, current_source: tuple) -> bool:
@@ -642,6 +652,7 @@ class NearestNeighbourhoodRouting(HeuristicRouting):
     distances are used, the heuristic can be applied to any layout and any start point.
     """
     algo_name = "NearestNeighbourhoodRouting"
+    needs_aisles = False
 
     def __init__(self,
                  start_node: tuple[int, int],
@@ -863,6 +874,7 @@ class UShapeRouting(HeuristicRouting):
 
 class PickListRouting(HeuristicRouting):
     algo_name = "PickListRouting"
+    needs_aisles = False
 
     def __init__(self,
                  start_node: tuple[int, int],
@@ -1178,6 +1190,8 @@ class RatliffRosenthalRouting(Routing):
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
                          gen_tour, gen_item_sequence, **kwargs)
 
+        self._require_aisles(n_aisles=n_aisles, n_pick_locations=n_pick_locations, dist_aisle=dist_aisle,
+                             dist_pick_locations=dist_pick_locations, dist_aisle_location=dist_aisle_location)
         # self.algo_name = "RatliffRosenthal"
         self.state_graph = nx.DiGraph()
         self.n_aisles = n_aisles

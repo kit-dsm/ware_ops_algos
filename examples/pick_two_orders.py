@@ -2,9 +2,6 @@
 
 from dataclasses import replace
 
-import networkx as nx
-from scipy.sparse.csgraph import floyd_warshall
-
 from ware_ops_algos.algorithms import (
     EDDScheduling, FifoBatching, GreedyItemAssignment, SShapeRouting, build_jobs, check_solution,
 )
@@ -12,37 +9,24 @@ from ware_ops_algos.domain_models import (
     Article, Articles, ArticleType, BaseWarehouseDomain, DimensionType, LayoutData, LayoutNetwork,
     LayoutParameters, LayoutType, Location, Order, OrderPosition, OrdersDomain, OrderType, PickCart,
     Resource, Resources, ResourceType, Stock, StorageLocations, StorageType,
-)
-from ware_ops_algos.domain_models.layout.graph_generators import (
-    ShelfStorageGraphGenerator, distance_matrix_generator,
+    generate_parallel_aisles,
 )
 
 
 def main() -> dict:
     # [parameters]
-    start = (1, -1)
     parameters = LayoutParameters(
         n_aisles=4, n_pick_locations=4, n_blocks=1,
         dist_aisle=1, dist_pick_locations=1,
         dist_bottom_to_pick_location=1, dist_top_to_pick_location=1,
-        start_location=start, start_connection_point=(1, 0), dist_start=1,
-        end_location=start, end_connection_point=(1, 0), dist_end=1,
     )
-    # [network]
-    generator = ShelfStorageGraphGenerator(
-        **vars(parameters), dist_aisle_location=parameters.dist_bottom_to_pick_location)
-    generator.populate_graph()
-    graph = generator.G
-    nodes = list(graph.nodes)
-    _, predecessors = floyd_warshall(nx.to_scipy_sparse_array(graph), directed=False,
-                                     return_predecessors=True)
-    network = LayoutNetwork(
-        graph=graph, node_list=nodes,
-        distance_matrix=distance_matrix_generator(graph), predecessor_matrix=predecessors,
-        start_node=start, end_node=start, closest_node_to_start=(1, 0),
-        min_aisle_position=0, max_aisle_position=5,
-    )
-    layout = LayoutData(LayoutType.CONVENTIONAL, graph_data=parameters, layout_network=network)
+    # [graph]
+    graph = generate_parallel_aisles(parameters)
+    depot = (1, -1)
+    graph.add_edge(depot, (1, 0), weight=1)
+    # [layout]
+    network = LayoutNetwork(graph, start_node=depot, end_node=depot)
+    layout = LayoutData(LayoutType.CONVENTIONAL, network, parameters)
 
     print(f"{network.distance_matrix.at[(2, 2), (3, 1)]:g} m")
     # [storage]
@@ -83,14 +67,7 @@ def main() -> dict:
     for batch in batches:
         print(f"batch {batch.batch_id}: orders {[order.order_id for order in batch.orders]}")
     # [routing]
-    router = SShapeRouting(
-        start_node=network.start_node, end_node=network.end_node,
-        closest_node_to_start=network.closest_node_to_start,
-        min_aisle_position=network.min_aisle_position, max_aisle_position=network.max_aisle_position,
-        distance_matrix=network.distance_matrix, predecessor_matrix=network.predecessor_matrix,
-        node_to_idx={node: i for i, node in enumerate(nodes)}, idx_to_node=dict(enumerate(nodes)),
-        gen_tour=True, gen_item_sequence=True,
-    )
+    router = SShapeRouting(**layout.router_arguments(), gen_tour=True, gen_item_sequence=True)
     solution = router.solve_batches(batches)
     route = solution.route  # the only one, because both orders are in one batch
 
@@ -114,7 +91,7 @@ def main() -> dict:
     except ValueError as error:
         print(error)
     # [end]
-    return dict(network=network, storage=storage, orders=orders, warehouse_orders=warehouse_orders,
+    return dict(layout=layout, storage=storage, orders=orders, warehouse_orders=warehouse_orders,
                 picker=picker, route=route, schedule=schedule)
 
 

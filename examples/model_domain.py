@@ -22,11 +22,7 @@ from ware_ops_algos.domain_models import (
     StorageType,
     WarehouseInfo,
     WarehouseInfoType,
-)
-from ware_ops_algos.domain_models.layout.graph_generators import (
-    ShelfStorageGraphGenerator,
-    distance_matrix_generator,
-    predecessor_matrix_generator,
+    generate_parallel_aisles,
 )
 
 
@@ -39,49 +35,15 @@ def build_domain() -> BaseWarehouseDomain:
         dist_bottom_to_pick_location=1,
         dist_pick_locations=1,
         dist_aisle=2,
-        dist_start=1,
-        dist_end=1,
-        start_location=(0, 0),
-        end_location=(0, 5),
-        start_connection_point=(1, 0),
-        end_connection_point=(1, 5),
     )
-
-    graph_generator = ShelfStorageGraphGenerator(
-        n_aisles=layout_parameters.n_aisles,
-        n_pick_locations=layout_parameters.n_pick_locations,
-        dist_aisle=layout_parameters.dist_aisle,
-        dist_pick_locations=layout_parameters.dist_pick_locations,
-        dist_aisle_location=layout_parameters.dist_bottom_to_pick_location,
-        dist_start=layout_parameters.dist_start,
-        dist_end=layout_parameters.dist_end,
-        start_location=layout_parameters.start_location,
-        end_location=layout_parameters.end_location,
-        start_connection_point=layout_parameters.start_connection_point,
-        end_connection_point=layout_parameters.end_connection_point,
-    )
-    graph_generator.populate_graph()
-    graph = graph_generator.G
-
-    distance_matrix = distance_matrix_generator(graph)
-    start_node = layout_parameters.start_location
-    end_node = layout_parameters.end_location
-    closest_node = distance_matrix[start_node].drop([start_node, end_node]).idxmin()
-
+    graph = generate_parallel_aisles(layout_parameters)
+    graph.add_edge((0, 0), (1, 0), weight=1)
+    graph.add_edge((0, 5), (1, 5), weight=1)
+    layout_network = LayoutNetwork(graph, start_node=(0, 0), end_node=(0, 5))
     layout = LayoutData(
         tpe=LayoutType.CONVENTIONAL,
+        layout_network=layout_network,
         graph_data=layout_parameters,
-        layout_network=LayoutNetwork(
-            graph=graph,
-            distance_matrix=distance_matrix,
-            predecessor_matrix=predecessor_matrix_generator(graph),
-            closest_node_to_start=closest_node,
-            min_aisle_position=0,
-            max_aisle_position=5,
-            start_node=start_node,
-            end_node=end_node,
-            node_list=list(graph.nodes),
-        ),
     )
 
     articles = Articles(

@@ -1,16 +1,14 @@
 """A layout from explicit nodes and arcs; see docs/source/warehouse_model.rst."""
 
 import networkx as nx
-from scipy.sparse.csgraph import floyd_warshall
 
-from ware_ops_algos.domain_models import LayoutData, LayoutNetwork, LayoutType
-from ware_ops_algos.domain_models.layout.graph_generators import (
-    ExplicitGraphGenerator, distance_matrix_generator,
+from ware_ops_algos.domain_models import (
+    LayoutData, LayoutNetwork, LayoutParameters, LayoutType, generate_from_arcs,
 )
 
 
 def explicit_graph() -> nx.Graph:
-    nodes = {
+    vertices = {
         "start": (1, -1, "start"), "end": (3, -1, "end"),
         "f1": (1, 0, "front"), "a1": (1, 1, "storage"),
         "b1": (1, 2, "storage"), "r1": (1, 3, "rear"),
@@ -26,22 +24,16 @@ def explicit_graph() -> nx.Graph:
         ("f3", "a3", 1), ("a3", "b3", 2), ("b3", "r3", 1),
         ("f1", "f2", 3), ("f2", "f3", 5), ("r1", "r2", 3), ("r2", "r3", 5),
     ]
-    generator = ExplicitGraphGenerator(nodes, arcs)
-    generator.populate_graph()
-    return generator.G
+    return generate_from_arcs(vertices, arcs)
 
 
 def explicit_layout() -> LayoutData:
-    graph = explicit_graph()
-    _, predecessors = floyd_warshall(nx.to_scipy_sparse_array(graph), directed=False,
-                                     return_predecessors=True)
-    network = LayoutNetwork(
-        graph=graph, node_list=list(graph.nodes),
-        distance_matrix=distance_matrix_generator(graph), predecessor_matrix=predecessors,
-        start_node=(1, -1), end_node=(3, -1), closest_node_to_start=(1, 0),
-        min_aisle_position=0, max_aisle_position=3,
-    )
-    return LayoutData(LayoutType.CONVENTIONAL, layout_network=network)
+    network = LayoutNetwork(explicit_graph(), start_node=(1, -1), end_node=(3, -1))
+    # The distances between the aisles differ, so the parameters do not state them.
+    parameters = LayoutParameters(
+        n_aisles=3, n_pick_locations=2, dist_bottom_to_pick_location=1, dist_top_to_pick_location=1,
+        dist_pick_locations=2)
+    return LayoutData(LayoutType.CONVENTIONAL, network, parameters)
 
 
 if __name__ == "__main__":

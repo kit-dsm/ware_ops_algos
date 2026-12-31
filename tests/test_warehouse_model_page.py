@@ -40,7 +40,7 @@ def test_the_page_shows_the_whole_example():
 
 
 def test_the_example_uses_the_warehouse_of_the_routing_page(two_orders):
-    warehouse, distances = example(), two_orders["network"].distance_matrix
+    warehouse, distances = example(), two_orders["layout"].layout_network.distance_matrix
     nodes = list(distances.index)
     assert set(nodes) == set(warehouse.arguments["node_list"])
     assert all(distances.at[a, b] == warehouse.distance(a, b) for a in nodes for b in nodes)
@@ -57,7 +57,7 @@ def test_goods_have_the_same_color_in_all_drawings(two_orders):
     # shirts and mugs: the cells in the warehouse, then one square for each piece
     pieces = {"layout": (0, 0), "storage": (2 + 5, 1 + 9), "orders": (2 + 5 + 5, 1 + 3 + 3),
               "tour": (2 + 5, 1 + 3), "chain": (0, 0),
-              "nodes": (0, 0), "explicit": (0, 0)}
+              "nodes": (0, 0), "blocks": (0, 0), "explicit": (0, 0)}
     for name, drawing in warehouse_drawings.DRAWINGS.items():
         content = drawing(two_orders)
         assert (content.count(PICK), content.count(warehouse_drawings.COLORS["mug"])) == pieces[name]
@@ -66,17 +66,10 @@ def test_goods_have_the_same_color_in_all_drawings(two_orders):
 @pytest.mark.parametrize("router", [
     SShapeRouting, ReturnRouting, MidpointRouting, LargestGapRouting, NearestNeighbourhoodRouting])
 def test_the_heuristics_accept_the_layout_from_nodes_and_arcs(router):
-    network = explicit_layout.explicit_layout().layout_network
-    nodes = network.node_list
+    layout = explicit_layout.explicit_layout()
+    network = layout.layout_network
     batch = batch_at([(1, 2), (2, 1), (3, 2)])
-    route = router(
-        start_node=network.start_node, end_node=network.end_node,
-        closest_node_to_start=network.closest_node_to_start,
-        min_aisle_position=network.min_aisle_position, max_aisle_position=network.max_aisle_position,
-        distance_matrix=network.distance_matrix, predecessor_matrix=network.predecessor_matrix,
-        node_to_idx={node: i for i, node in enumerate(nodes)}, idx_to_node=dict(enumerate(nodes)),
-        gen_tour=True, gen_item_sequence=True,
-    ).solve(batch).route
+    route = router(**layout.router_arguments(), gen_tour=True, gen_item_sequence=True).solve(batch).route
     assert (route.path[0], route.path[-1]) == (network.start_node, network.end_node)
     assert {pick.pick_node for pick in batch.pick_positions} <= set(route.path)
     distances = network.distance_matrix  # the route can omit nodes on a cross aisle

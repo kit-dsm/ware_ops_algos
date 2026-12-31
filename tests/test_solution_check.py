@@ -20,8 +20,7 @@ from ware_ops_algos.algorithms import (
 from ware_ops_algos.algorithms.batching.moves import ShiftNeighborhood, SwapNeighborhood
 from ware_ops_algos.algorithms.scheduling.scheduling import build_jobs
 from ware_ops_algos.domain_models import (
-    Article, Articles, ArticleType, BaseWarehouseDomain, DimensionType, LayoutData, LayoutNetwork,
-    LayoutType, Location, Order, OrderPosition, OrdersDomain, OrderType, PickCart, Resource,
+    Article, Articles, ArticleType, BaseWarehouseDomain, DimensionType, Location, Order, OrderPosition, OrdersDomain, OrderType, PickCart, Resource,
     Resources, ResourceType, Stock, StorageLocations, StorageType,
 )
 
@@ -37,11 +36,8 @@ SCHEDULERS = [SPTScheduling, LPTScheduling, EDDScheduling, ERDScheduling, FIFOSc
 
 def _domain(warehouse, articles, stock, orders, resources):
     storage = StorageLocations(StorageType.SCATTERED, stock)
-    network = LayoutNetwork(None, warehouse.arguments["distance_matrix"],
-                            start_node=warehouse.arguments["start_node"],
-                            end_node=warehouse.arguments["end_node"])
     return BaseWarehouseDomain(
-        "OBSRP", "tardiness", LayoutData(LayoutType.CONVENTIONAL, layout_network=network),
+        "OBSRP", "tardiness", warehouse.layout,
         Articles(ArticleType.STANDARD, articles), OrdersDomain(OrderType.STANDARD, orders),
         Resources(ResourceType.HUMAN, resources), storage)
 

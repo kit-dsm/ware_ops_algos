@@ -82,19 +82,19 @@ def _route(network: LayoutNetwork, route: Route) -> Iterator[str]:
     """Every location is visited and the distance is long enough."""
     index = {node: i for i, node in enumerate(network.distance_matrix.index)}
     distances = network.distance_matrix.values
-    stops = {tuple(pick.pick_node) for pick in route.batch.pick_positions}
+    stops = {pick.pick_node for pick in route.batch.pick_positions}
 
     def length(walk: list) -> float:
         return sum(distances[index[a], index[b]] for a, b in pairwise(walk))
 
     known = [walk for walk in (route.path, route.pick_nodes) if walk]
-    unknown = {tuple(node) for walk in (stops, *known) for node in walk} - set(index)
+    unknown = {node for walk in (stops, *known) for node in walk} - set(index)
     if unknown:
-        yield f"{sorted(unknown)} are not in the layout"
+        yield f"{sorted(unknown, key=str)} are not in the layout"
         return
     for walk in known:
         if stops - set(walk):
-            yield f"{sorted(stops - set(walk))} are not visited"
+            yield f"{sorted(stops - set(walk), key=str)} are not visited"
     tolerance = TOLERANCE * max(1, abs(route.distance))
     if route.path:
         if (route.path[0], route.path[-1]) != (network.start_node, network.end_node):

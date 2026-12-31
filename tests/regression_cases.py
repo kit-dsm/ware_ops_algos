@@ -6,10 +6,10 @@ result belongs to the algorithm in its line or to one of the algorithms in BASE.
 
 import random
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
-import pandas as pd
+import networkx as nx
 from example_warehouse import Warehouse
 from test_solution_check import _domain
 
@@ -26,8 +26,8 @@ from ware_ops_algos.algorithms import (
 from ware_ops_algos.algorithms.batching.moves import ShiftNeighborhood, SwapNeighborhood
 from ware_ops_algos.algorithms.scheduling.scheduling import build_jobs
 from ware_ops_algos.domain_models import (
-    Article, BaseWarehouseDomain, DimensionType, Location, Order, OrderPosition, PickCart, Resource,
-    Stock,
+    Article, BaseWarehouseDomain, DimensionType, LayoutData, LayoutNetwork, LayoutType, Location, Order,
+    OrderPosition, PickCart, Resource, Stock,
 )
 
 ITEMS, WEIGHT, VOLUME = DimensionType.ITEMS, DimensionType.WEIGHT, DimensionType.VOLUME
@@ -80,16 +80,13 @@ def _renumbered(warehouse, aisles, locations):
     def move(node):
         return node[0] + aisles, node[1] + locations
 
-    arguments = warehouse.arguments
-    matrix = arguments["distance_matrix"]
-    matrix.index = matrix.columns = pd.MultiIndex.from_tuples(map(move, matrix.index))
-    for name in ("start_node", "end_node", "closest_node_to_start"):
-        arguments[name] = move(arguments[name])
-    for name in ("min_aisle_position", "max_aisle_position"):
-        arguments[name] += locations
-    arguments["node_list"] = list(map(move, arguments["node_list"]))
-    arguments["node_to_idx"] = {node: i for i, node in enumerate(arguments["node_list"])}
-    arguments["idx_to_node"] = dict(enumerate(arguments["node_list"]))
+    network, parameters = warehouse.layout.layout_network, warehouse.layout.graph_data
+    warehouse.layout = LayoutData(
+        LayoutType.CONVENTIONAL,
+        LayoutNetwork(nx.relabel_nodes(network.graph, move), move(network.start_node), move(network.end_node)),
+        replace(parameters, min_aisle_position=parameters.cross_aisles[0] + locations,
+                max_aisle_position=parameters.cross_aisles[1] + locations))
+    warehouse.arguments = warehouse.layout.router_arguments()
     warehouse.locations = list(map(move, warehouse.locations))
     return warehouse
 
