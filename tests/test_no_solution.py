@@ -10,7 +10,7 @@ from ware_ops_algos.algorithms import (
     ExactCombinedBatchingRouting, ExactTSPRoutingDistance, PickPosition, WarehouseOrder,
 )
 from ware_ops_algos.algorithms.routing.routing import check_solved
-from ware_ops_algos.domain_models import Location, Resource
+from ware_ops_algos.domain_models import DimensionType, Location, PickCart
 
 NODES = [(1, 1), (2, 3), (3, 2), (1, 4), (3, 4), (2, 1)]
 
@@ -22,10 +22,9 @@ def _solve(router, nodes=NODES, capacity=4, **arguments):
         orders = [WarehouseOrder(i, pick_positions=tuple(picks[2 * i:2 * i + 2]))
                   for i in range(len(picks) // 2)]
         picks = orders
+        arguments["pick_cart"] = PickCart([DimensionType.ITEMS], [capacity])
     warehouse = Warehouse(3, 4).arguments
-    picker = [Resource(0, capacity=capacity, speed=1, time_per_pick=1)]
-    warehouse.update(picker=picker, gen_tour=False,
-                     gen_item_sequence=True, **arguments)
+    warehouse.update(gen_tour=False, gen_item_sequence=True, **arguments)
     if router is not ExactTSPRoutingDistance:
         for name in ("closest_node_to_start", "min_aisle_position", "max_aisle_position"):
             warehouse.pop(name)

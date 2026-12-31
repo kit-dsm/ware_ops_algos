@@ -13,7 +13,7 @@ DISTANCES = pd.DataFrame([[abs(a[0] - b[0]) + abs(a[1] - b[1]) for b in NODES] f
 DISTANCES.index = DISTANCES.columns = pd.Index(NODES, tupleize_cols=False)
 ROUTING = dict(routing_class=NearestNeighbourhoodRouting, routing_class_kwargs=dict(
     start_node=(0, 0), end_node=(0, 0), closest_node_to_start=(0, 0), min_aisle_position=0,
-    max_aisle_position=4, distance_matrix=DISTANCES, predecessor_matrix=None, picker=[],
+    max_aisle_position=4, distance_matrix=DISTANCES, predecessor_matrix=None,
     gen_tour=False, gen_item_sequence=False))
 OPTIONS = {
     ClarkAndWrightBatching: ROUTING,
@@ -28,7 +28,7 @@ OPTIONS = {
     OrderNrFifoBatching, FifoBatching, DueDateBatching, RandomBatching, ClarkAndWrightBatching,
     SeedBatching, LocalSearchBatching])
 def test_an_order_larger_than_the_cart_is_an_error(batching):
-    cart = PickCart(1, [5], [DimensionType.ITEMS], n_boxes=1, box_can_mix_orders=True)
+    cart = PickCart([DimensionType.ITEMS], [5], n_boxes=1, box_can_mix_orders=True)
     articles = Articles(ArticleType.STANDARD, [Article(1)])
 
     def solve(*amounts):

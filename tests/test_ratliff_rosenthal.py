@@ -6,7 +6,7 @@ from scipy.sparse.csgraph import shortest_path
 from ware_ops_algos.algorithms import RatliffRosenthalRouting, GreedyItemAssignment
 from ware_ops_algos.algorithms.algorithm_interfaces import NodeType
 from ware_ops_algos.domain_models import (
-    Resource, Location, Stock, StorageLocations, StorageType,
+    Location, Stock, StorageLocations, StorageType,
     OrderPosition, Order, OrdersDomain, OrderType,
 )
 from ware_ops_algos.domain_models.layout.graph_generators import ShelfStorageGraphGenerator
@@ -38,7 +38,6 @@ RR_KWARGS = dict(
     closest_node_to_start=(0, 0),
     min_aisle_position=1,
     max_aisle_position=6,
-    picker=[Resource(id=1)],
     n_aisles=6,
     n_pick_locations=15,
     dist_aisle=2,

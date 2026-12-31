@@ -70,7 +70,7 @@ def batching():
     locations = {1: [(1, 2), (1, 4)], 2: [(3, 3), (4, 1)], 3: [(1, 1), (2, 3)], 4: [(3, 1), (4, 4)]}
     orders = [WarehouseOrder(i, pick_positions=tuple(PickPosition(i, 1, Location(node), 1) for node in nodes))
               for i, nodes in locations.items()]
-    cart = PickCart(1, [2], [DimensionType.ORDERS], n_boxes=1, box_can_mix_orders=True)
+    cart = PickCart([DimensionType.ORDERS], [2], n_boxes=1, box_can_mix_orders=True)
     articles = Articles(ArticleType.STANDARD, [Article(1)])
     panels = []
     for name, algorithm in [

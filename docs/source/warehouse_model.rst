@@ -161,9 +161,9 @@ Tour
 .. image:: _generated/warehouse_tour.svg
    :alt: Tour through aisles 2 and 3, cart with both orders and duration of the tour.
 
-A ``Resource`` represents a picker with a travel speed, a time per pick, a setup time and a cart. The cart in
-this example has two boxes with a capacity of six items each, and a box must not contain items of different
-orders.
+A ``Resource`` represents a picker with a travel speed, a time per pick, a setup time and a cart. All pickers of a
+warehouse have the same cart. The cart in this example has two boxes with a capacity of six items each, and a
+box must not contain items of different orders.
 
 .. literalinclude:: ../../examples/pick_two_orders.py
    :start-after: # [picker]
@@ -195,9 +195,9 @@ router receives only the pick list, the batch is added to the route afterwards.
 
    16 m, picks at [(2, 2), (3, 4), (3, 1), (3, 1)]
 
-``build_jobs`` calculates the processing time of the tour, which consists of 16 s of travel and four picks of
-5 s each. Scheduling then assigns the tour to a picker and determines its start time. The setup of 10 s is
-completed before ``start_time``.
+``build_jobs`` creates one job for each tour, with the arrival and the due date of its orders. Scheduling then
+assigns the tour to a picker and calculates the time that this picker needs: 16 s of travel and four picks of
+5 s each. The setup of 10 s is completed before ``start_time``.
 
 .. literalinclude:: ../../examples/pick_two_orders.py
    :start-after: # [scheduling]

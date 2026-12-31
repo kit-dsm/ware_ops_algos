@@ -75,7 +75,7 @@ def test_the_heuristics_accept_the_layout_from_nodes_and_arcs(router):
         min_aisle_position=network.min_aisle_position, max_aisle_position=network.max_aisle_position,
         distance_matrix=network.distance_matrix, predecessor_matrix=network.predecessor_matrix,
         node_to_idx={node: i for i, node in enumerate(nodes)}, idx_to_node=dict(enumerate(nodes)),
-        picker=[], gen_tour=True, gen_item_sequence=True,
+        gen_tour=True, gen_item_sequence=True,
     ).solve(picks).route
     assert (route.route[0], route.route[-1]) == (network.start_node, network.end_node)
     assert {pick.pick_node for pick in picks} <= set(route.route)

@@ -27,7 +27,7 @@ import gurobipy as gp
 
 from ware_ops_algos.algorithms.algorithm_interfaces import Algorithm, RoutingSolution, Route, PickPosition, RouteNode, NodeType, \
     CombinedRoutingSolution, BatchObject, WarehouseOrder
-from ware_ops_algos.domain_models import Resource, OrderPosition, Article, StorageLocations
+from ware_ops_algos.domain_models import OrderPosition, Article, StorageLocations
 from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import (
     equivalence_classes,
     cross_aisle_mapping,
@@ -57,7 +57,6 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
                  closest_node_to_start: tuple[int, int],
                  min_aisle_position: int,
                  max_aisle_position: int,
-                 picker: list[Resource],
                  gen_tour: bool = False,
                  gen_item_sequence: bool = False,
                  node_list: list[tuple[float, float]] = None,
@@ -92,7 +91,6 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
         self.distance = 0
 
         self.current_order: Optional[list[PickPosition]] = None
-        self.picker = picker
 
         self.execution_time = None
 
@@ -181,13 +179,12 @@ class HeuristicRouting(Routing, ABC):
                  max_aisle_position: int,
                  distance_matrix,
                  predecessor_matrix,
-                 picker,
                  fixed_depot=True,
                  **kwargs):
 
         super().__init__(start_node=start_node, end_node=end_node, closest_node_to_start=closest_node_to_start,
                          min_aisle_position=min_aisle_position, max_aisle_position=max_aisle_position,
-                         picker=picker, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, **kwargs)
+                         distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, **kwargs)
         self.fixed_depot = fixed_depot
 
     def _determine_walking_direction(self, current_source: tuple) -> bool:
@@ -292,11 +289,10 @@ class SShapeRouting(HeuristicRouting):
                  max_aisle_position: int,
                  distance_matrix,
                  predecessor_matrix,
-                 picker,
                  fixed_depot=True,
                  **kwargs):
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, picker, fixed_depot, **kwargs)
+                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
 
     def _process_aisle(self, current_source: tuple, aisle_to_visit: int, walking_up: bool = None) -> tuple:
         if current_source[0] == aisle_to_visit:
@@ -355,11 +351,10 @@ class ReturnRouting(HeuristicRouting):
                  max_aisle_position: int,
                  distance_matrix,
                  predecessor_matrix,
-                 picker,
                  fixed_depot=True,
                  **kwargs):
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, picker, fixed_depot, **kwargs)
+                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
 
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
         self.pick_list = list(pick_list)
@@ -408,11 +403,10 @@ class MidpointRouting(HeuristicRouting):
                  max_aisle_position: int,
                  distance_matrix,
                  predecessor_matrix,
-                 picker,
                  fixed_depot=True,
                  **kwargs):
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, picker, fixed_depot, **kwargs)
+                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
 
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
         """
@@ -589,12 +583,11 @@ class LargestGapRouting(HeuristicRouting):
                  max_aisle_position: int,
                  distance_matrix,
                  predecessor_matrix,
-                 picker,
                  fixed_depot=True,
                  **kwargs):
 
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, picker, fixed_depot, **kwargs)
+                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
 
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
         """
@@ -684,11 +677,10 @@ class NearestNeighbourhoodRouting(HeuristicRouting):
                  max_aisle_position: int,
                  distance_matrix,
                  predecessor_matrix,
-                 picker,
                  fixed_depot=True,
                  **kwargs):
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, picker, fixed_depot, **kwargs)
+                         distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
 
     def _walk_to_target(self, source, target, target_is_pick_node=False, target_is_end_node=False):
         if target_is_pick_node and hasattr(self, '_current_pick_nodes'):
@@ -769,7 +761,6 @@ class UShapeRouting(HeuristicRouting):
         max_aisle_position: int,
         distance_matrix,
         predecessor_matrix,
-        picker,
         fixed_depot=True,
         **kwargs,
     ):
@@ -781,7 +772,6 @@ class UShapeRouting(HeuristicRouting):
             max_aisle_position=max_aisle_position,
             distance_matrix=distance_matrix,
             predecessor_matrix=predecessor_matrix,
-            picker=picker,
             fixed_depot=fixed_depot,
             **kwargs,
         )
@@ -924,30 +914,21 @@ class PickListRouting(HeuristicRouting):
                  max_aisle_position: int,
                  distance_matrix,
                  predecessor_matrix,
-                 picker,
                  **kwargs):
 
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         distance_matrix, predecessor_matrix, picker, **kwargs)
+                         distance_matrix, predecessor_matrix, **kwargs)
 
     def _run(self, input_data: list[PickPosition]) -> RoutingSolution:
         self.current_order = list(input_data)  # needed for _walk_to_target bookkeeping
 
         entry_points = self._get_aisle_entry_points()
 
-        if self.fixed_depot == True:
-            start_node = self.start_node
-        else:
-            picker_location = self.picker[0].current_location
-            if isinstance(picker_location, RouteNode):
-                start_node = picker_location.position
-            else:
-                start_node = picker_location
         # Start from start_node, go to first aisle entry
         first_aisle = input_data[0].pick_node[0]
         aisle_entry = entry_points[first_aisle]
 
-        current_source = self._walk_to_target(start_node, aisle_entry)
+        current_source = self._walk_to_target(self.start_node, aisle_entry)
 
         # Walk through picks in list order
         for pp in input_data:
@@ -968,8 +949,8 @@ class ExactRouting(Routing, ABC):
 
     def __init__(self,
                  start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: dict, picker: list[Resource], big_m, set_time_limit, **kwargs):
-        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, picker=picker,**kwargs)
+                 predecessor_matrix: dict, big_m, set_time_limit, **kwargs):
+        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, **kwargs)
 
         self.big_m = big_m
         self.time_limit = set_time_limit
@@ -993,8 +974,8 @@ class ExactTSPRouting(ExactRouting):
 
     def __init__(self,
                  start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: dict, picker: list[Resource], big_m, set_time_limit, **kwargs):
-        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, picker=picker, big_m=big_m, set_time_limit=set_time_limit, **kwargs)
+                 predecessor_matrix: dict, big_m, set_time_limit, **kwargs):
+        super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix, big_m=big_m, set_time_limit=set_time_limit, **kwargs)
 
         self.T = None
 
@@ -1115,10 +1096,10 @@ class ExactTSPRoutingDistance(ExactTSPRouting):
 
     def __init__(self,
                  start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: np.array, picker: list[Resource], gen_tour, gen_item_sequence, big_m=1000,
+                 predecessor_matrix: np.array, gen_tour, gen_item_sequence, big_m=1000,
                  set_time_limit=300, **kwargs):
         super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix,
-                         picker=picker, gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m, set_time_limit=set_time_limit, **kwargs)
+                         gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m, set_time_limit=set_time_limit, **kwargs)
 
     def _set_exact_routing_parameters(self):
         """Sets the parameters for the exact routing algorithm."""
@@ -1160,12 +1141,12 @@ class ExactTSPRoutingDistanceWithWeightPrecedence(ExactTSPRouting):
 
     def __init__(self,
                  start_node: tuple[int, int], end_node: tuple[int, int], distance_matrix: pd.DataFrame,
-                 predecessor_matrix: np.array, picker: list[Resource], gen_tour, gen_item_sequence,
+                 predecessor_matrix: np.array, gen_tour, gen_item_sequence,
                  articles: list[Article],
                  big_m=1000,
                  set_time_limit=300, **kwargs):
         super().__init__(start_node, end_node, distance_matrix=distance_matrix, predecessor_matrix=predecessor_matrix,
-                         picker=picker, gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m,
+                         gen_tour=gen_tour, gen_item_sequence=gen_item_sequence, big_m=big_m,
                          set_time_limit=set_time_limit, **kwargs)
         self.articles = articles
         self.weights = []
@@ -1243,7 +1224,6 @@ class RatliffRosenthalRouting(Routing):
                  closest_node_to_start: tuple[int, int],
                  min_aisle_position: int,
                  max_aisle_position: int,
-                 picker: list[Resource],
                  n_aisles: int,
                  n_pick_locations: int,
                  dist_aisle: float,
@@ -1255,7 +1235,7 @@ class RatliffRosenthalRouting(Routing):
                  gen_item_sequence: bool = False,
                  **kwargs):
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
-                         picker, gen_tour, gen_item_sequence, **kwargs)
+                         gen_tour, gen_item_sequence, **kwargs)
 
         # self.algo_name = "RatliffRosenthal"
         self.state_graph = nx.DiGraph()

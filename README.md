@@ -55,7 +55,7 @@ assignment = GreedyItemAssignment(domain.storage)
 assignment_solution = assignment.solve(domain.orders.orders)
 
 batching = OrderNrFifoBatching(
-    pick_cart=domain.resources.resources[0].pick_cart,
+    pick_cart=domain.resources.pick_cart,
     articles=domain.articles,
 )
 batching_solution = batching.solve(assignment_solution.resolved_orders)

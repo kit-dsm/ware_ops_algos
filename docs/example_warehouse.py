@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from ware_ops_algos.algorithms import PickPosition
-from ware_ops_algos.domain_models import Location, Resource
+from ware_ops_algos.domain_models import Location
 
 START = (1, -1)
 PICKS = [(1, 1), (2, 2), (2, 3), (2, 4), (3, 2), (3, 4), (4, 4)]  # in example()
@@ -44,7 +44,7 @@ class Warehouse:
             start_node=start, end_node=start, closest_node_to_start=(start_aisle, 0),
             min_aisle_position=0, max_aisle_position=rear, distance_matrix=matrix,
             predecessor_matrix=predecessor_matrix, node_list=nodes, node_to_idx=index,
-            idx_to_node=dict(enumerate(nodes)), picker=[Resource(id=0)],
+            idx_to_node=dict(enumerate(nodes)),
         )
         self.aisles = dict(
             n_aisles=n_aisles, n_pick_locations=n_locations, dist_aisle=dist_aisle,

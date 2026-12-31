@@ -90,63 +90,63 @@ class PickCart:
     Each single item has to fit into one box.
 
     Attributes:
-        n_dimension: Number of dimensions, equal to the length of `dimensions`.
-        capacities: Capacity of one box in each dimension.
         dimensions: Measured quantities: items, orders, order lines, weight or volume. An order line that
             is picked at several storage locations counts once per location. Weight and volume are taken
             from the articles and must have the same unit as the capacity.
+        capacities: Capacity of one box in each dimension, in the order of `dimensions`.
         n_boxes: Number of boxes on the cart.
         box_can_mix_orders: If true, the orders share the boxes, and only the total capacity of the cart is
             limited. If false, each box contains items of one order only, but an order can occupy several
             boxes.
     """
-    n_dimension: Optional[int] = None
-    capacities: Optional[list[float]] = None  # capa per box
-    dimensions: Optional[list[DimensionType]] = None  # dimension in which we meassure box cap
-    n_boxes: Optional[int] = None  # n boxes that fit on the cart
-    box_can_mix_orders: Optional[bool] = None
+    dimensions: list[DimensionType]
+    capacities: list[float]
+    n_boxes: int = 1
+    box_can_mix_orders: bool = True
+
+    def __post_init__(self):
+        if len(self.dimensions) != len(self.capacities):
+            raise ValueError(f"the cart has {len(self.dimensions)} dimensions, but {len(self.capacities)} "
+                             f"capacities")
+
+    @property
+    def n_dimension(self) -> int:
+        """Number of dimensions."""
+        return len(self.dimensions)
 
 
 @dataclass
 class Resource:
-    """A picker.
+    """A picker. The values do not change while the picker works.
 
     Attributes:
-        id: Unique identifier of the picker.
-        capacity: Number of items that the picker can carry in one tour. It is used only by the method that
-            solves batching and routing jointly. All other algorithms use `pick_cart`.
+        resource_id: Identifier of the picker. It has to be unique.
         speed: Distance per unit of time, for example meters per second.
         time_per_pick: Time for one pick, independent of the number of items. A pick comprises the items of
             one article that are taken for one order at one storage location.
+        tour_setup_time: Time before each tour, for example to fetch a cart. It can be 0.
         pick_cart: Cart of the picker.
-        tour_setup_time: Time before each tour, for example to fetch a cart. Scheduling requires a value,
-            which can be 0.
-        current_location: Node at which the picker is located.
+
+    Scheduling requires `speed`, `time_per_pick` and `tour_setup_time`.
     """
-    id: int
-    capacity: Optional[int] = None
+    resource_id: int
     speed: Optional[float] = None
     time_per_pick: Optional[float] = None
+    tour_setup_time: Optional[float] = None
     pick_cart: Optional[PickCart] = None
-    tpe: ResourceType = ResourceType.HUMAN
-    tour_setup_time: float = None
-    # Dynamic Information
-    available: Optional[bool] = None # "stronger" compared to occupied -> E.g a picker is not available for a shift
-    occupied: Optional[bool] = None
-    current_location: Optional[tuple[float, float]] = None
 
+    def require_times(self) -> None:
+        """Raise an error if a value that is needed to calculate times is missing."""
+        if self.speed is None or self.speed <= 0:
+            raise ValueError(f"Resource {self.resource_id} needs a positive 'speed'.")
+        for name in ("time_per_pick", "tour_setup_time"):
+            if getattr(self, name) is None:
+                raise ValueError(f"Resource {self.resource_id} needs '{name}'.")
 
-@dataclass
-class CobotPicker(Resource):
-    mode: str = "driving"
-    speed_follow_mode: float = None
-    aisle_congestion_rate: float = None
-    tour_setup_time: float = None
-
-
-@dataclass
-class ManualPicker(Resource):
-    aisle_congestion_rate: float = None
+    def tour_time(self, route) -> float:
+        """Time for traveling and picking, without setup."""
+        self.require_times()
+        return route.distance / self.speed + self.time_per_pick * route.n_picks
 
 
 @dataclass
@@ -154,16 +154,30 @@ class Resources(BaseDomainObject):
     tpe: ResourceType
     resources: Optional[list[Resource]] = None
 
+    def __post_init__(self):
+        known = set()
+        for resource in self.resources or []:
+            if resource.resource_id in known:
+                raise ValueError(f"two resources have the resource_id {resource.resource_id}")
+            known.add(resource.resource_id)
+
+    @property
+    def pick_cart(self) -> Optional[PickCart]:
+        """The cart that all pickers have. Different carts are an error."""
+        carts = [resource.pick_cart for resource in self.resources]
+        if any(cart != carts[0] for cart in carts):
+            raise ValueError("the pickers have different carts")
+        return carts[0] if carts else None
+
     def get_features(self) -> dict[str, any]:
         features = {}
 
         # Aggregate features
         features["n_resources"] = len(self.resources)
 
-        features["capacity"] = any(r.capacity is not None for r in self.resources)
+        features["capacity"] = any(r.pick_cart is not None for r in self.resources)
         features["capacities"] = True
         features["dimensions_type"] = True
         features["speed"] = any(r.speed is not None for r in self.resources)
         features["time_per_pick"] = any(r.time_per_pick is not None for r in self.resources)
-        features["current_location"] = any(r.current_location is not None for r in self.resources)
         return features

@@ -16,9 +16,26 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `PickPosition.amount` is the number of items that are picked at the location. Before, this was
   `in_store`, and `amount` was the total of the order. `location` replaces `pick_node` in the constructor.
   `pick_node` can still be read.
+- `Resource.id` is now `resource_id`, and `ScheduledJob.picker_id` as well.
+- The capacity is only in `PickCart`. `n_dimension` is calculated: `PickCart(n_dimension=1, capacities=[6],
+  dimensions=[DimensionType.ITEMS])` becomes `PickCart([DimensionType.ITEMS], [6])`. By default, there is one
+  box, and it can contain several orders.
+- `Resources.pick_cart` returns the cart that all pickers have. Different carts are an error, and so are two
+  pickers with the same `resource_id` and a cart with a different number of dimensions and capacities.
+- `ExactCombinedBatchingRouting` gets the `pick_cart`. The other routers do not need the `picker` any more.
+- `build_jobs(routes)` does not need the pickers any more. `ScheduledJob.processing_time` replaces
+  `Job.processing_time`.
+- A missing `speed`, `time_per_pick` or `tour_setup_time` is an error that names the value.
+
+### Corrected
+
+- SPT, LPT, MS, MDD and EDD with SPT sort the tours by the times of the picker who is free. Before, they
+  used the times of the first picker. Results change only if the pickers are different.
 
 ### Removed
 
+- `CobotPicker` and `ManualPicker`, and `tpe`, `capacity`, `available`, `occupied` and `current_location` of
+  `Resource`. The state of a run belongs to the simulation.
 - `StorageLocation`, `StorageSlot`, `Position` and `StorageLocations.location_article_mapping`.
 
 ## 0.4.0 (2026-12-29)

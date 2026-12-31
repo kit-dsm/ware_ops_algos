@@ -66,12 +66,11 @@ def _case(name, rng, warehouse, limits, n_pickers=1, same_pickers=True, spare=6,
     stock = [Stock(Location(node), i % 8, amounts[i]) for i, node in enumerate(places) if amounts[i]]
     can_mix = rng.random() < 0.5
     n_boxes = rng.randint(1, 2) if can_mix else rng.randint(2, 3)  # room for two orders or more
+    cart = PickCart(list(limits), list(limits.values()), n_boxes=n_boxes, box_can_mix_orders=can_mix)
     pickers = []
     for i in range(n_pickers):
-        larger = 0 if same_pickers else i  # The batches are built for the cart of the first picker.
-        cart = PickCart(len(limits), [limit * (1 + larger) for limit in limits.values()], list(limits),
-                        n_boxes=n_boxes, box_can_mix_orders=can_mix)
-        pickers.append(Resource(i, speed=1 + larger / 2, time_per_pick=3 + 2 * larger, tour_setup_time=5,
+        other = 0 if same_pickers else i
+        pickers.append(Resource(i, speed=1 + other / 2, time_per_pick=3 + 2 * other, tour_setup_time=5,
                                 pick_cart=cart))
     return Case(name, warehouse, _domain(warehouse, articles, stock, orders, pickers), **options)
 
@@ -142,7 +141,7 @@ def _assignment(algorithm, case):
 
 
 def _batching(algorithm, case, **options):
-    cart = case.domain.resources.resources[0].pick_cart
+    cart = case.domain.resources.pick_cart
     return algorithm(cart, case.domain.articles, **options)
 
 
@@ -219,7 +218,7 @@ def _solve(case, chain):
     orders = assignment.solve(case.domain.orders.orders).resolved_orders
     batches = batching.solve(orders).batches
     routes = [replace(router.solve(batch.pick_positions).route, batch=batch) for batch in batches]
-    jobs = scheduler.solve(build_jobs(routes, case.domain.resources)).jobs
+    jobs = scheduler.solve(build_jobs(routes)).jobs
     values = {"distance": sum(route.distance for route in routes), "tours": len(routes),
               "picks": sum(route.n_picks for route in routes), "end": max(job.end_time for job in jobs),
               "late": sum(job.tardiness for job in jobs)}

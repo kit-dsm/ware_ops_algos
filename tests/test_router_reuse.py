@@ -9,7 +9,7 @@ from ware_ops_algos.algorithms import (
     RatliffRosenthalScatteredRouting, ReturnRouting, SShapeRouting, UShapeRouting, WarehouseOrder,
 )
 from ware_ops_algos.domain_models import (
-    Location, OrderPosition, Resource, Stock, StorageLocations, StorageType,
+    DimensionType, Location, OrderPosition, PickCart, Stock, StorageLocations, StorageType,
 )
 
 TOURS = [[(1, 1), (2, 3), (3, 2)], [(1, 4), (3, 4)], [(2, 1), (3, 3), (2, 4)]]
@@ -58,7 +58,7 @@ def test_combined_method_builds_a_new_model():
     arguments = Warehouse(3, 4).arguments
     for name in ("closest_node_to_start", "min_aisle_position", "max_aisle_position"):
         del arguments[name]
-    arguments["picker"] = [Resource(0, capacity=3)]
+    arguments["pick_cart"] = PickCart([DimensionType.ITEMS], [3])
     reused = ExactCombinedBatchingRouting(**arguments)
     distances, sizes = [], []
     for nodes in TOURS[:2] * 2:

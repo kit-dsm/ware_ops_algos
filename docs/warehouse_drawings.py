@@ -78,7 +78,7 @@ def orders(example):
 
 def tour(example):
     route, picker, entry = example["route"], example["picker"], example["schedule"][0]
-    side = text(0, 54, f"Cart of picker {picker.id}", bold=True)
+    side = text(0, 54, f"Cart of picker {picker.resource_id}", bold=True)
     for number, order in enumerate(route.batch.orders):
         x = number * 112
         side += _box(x, 61, 106, 40) + text(x + 8, 75, f"order {order.order_id}", size=12)
@@ -115,14 +115,14 @@ def chain(example):
         ("BatchObject", "orders " + " and ".join(str(order.order_id) for order in route.batch.orders)
          + " on one cart"),
         ("Route", f"{route.distance:g} m"),
-        ("Job", f"{entry.job.processing_time:g} s of work"),
-        ("ScheduledJob", f"picker {entry.picker_id}, {entry.start_time:g} s to {entry.end_time:g} s"),
+        ("Job", f"{entry.job.n_picks} picks, due at {entry.job.due_date:g} s"),
+        ("ScheduledJob", f"picker {entry.resource_id}, {entry.start_time:g} s to {entry.end_time:g} s"),
     ]
     steps = [("GreedyItemAssignment", "StorageLocations", "goods and amounts"),
              ("FifoBatching", "PickCart", "boxes and capacity"),
              ("SShapeRouting", "LayoutNetwork", "distances"),
-             ("build_jobs", "Resource", "speed, time per pick"),
-             ("EDDScheduling", "Resource", "setup time")]
+             ("build_jobs", "Order", "arrival, due date"),
+             ("EDDScheduling", "Resource", "speed, pick and setup time")]
     width, height, row = 700, 46 + 74 * len(objects) - 24, 74
     body = [f'<rect x="3" y="3" width="{width - 6}" height="{height - 6}" rx="22" fill="{PANEL}" '
             f'stroke="{GREEN}" stroke-width="2" stroke-dasharray="13 6"/>',

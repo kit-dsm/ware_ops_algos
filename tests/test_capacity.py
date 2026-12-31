@@ -13,7 +13,7 @@ ARTICLES = Articles(ArticleType.STANDARD, [Article(1, weight=7), Article(2, weig
 def _checker(box_can_mix_orders=True):
     """Two boxes of 5 kg."""
     return CapacityChecker(PickCart(
-        n_dimension=1, dimensions=[DimensionType.WEIGHT], capacities=[5], n_boxes=2,
+        dimensions=[DimensionType.WEIGHT], capacities=[5], n_boxes=2,
         box_can_mix_orders=box_can_mix_orders), ARTICLES)
 
 

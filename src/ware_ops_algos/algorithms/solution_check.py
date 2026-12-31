@@ -28,7 +28,7 @@ def check_solution(domain: BaseWarehouseDomain, routes: list[Route],
     """
     if any(route.batch is None for route in routes):
         raise ValueError("a tour has no batch")
-    pickers = {picker.id: picker for picker in domain.resources.resources}
+    pickers = {picker.resource_id: picker for picker in domain.resources.resources}
     articles = {article.article_id: article for article in domain.articles.articles}
     errors = list(_goods(domain, routes))
     for number, route in enumerate(routes):
@@ -152,19 +152,20 @@ def _schedule(pickers: dict[int, Resource], articles: dict[int, Article], routes
             yield f"job {entry.job.job_id} is none of the tours"
             continue
         scheduled[number] += 1
-        if entry.picker_id not in pickers:
-            yield f"tour {number}: there is no picker {entry.picker_id}"
+        if entry.resource_id not in pickers:
+            yield f"tour {number}: there is no picker {entry.resource_id}"
             continue
-        route, picker = routes[number], pickers[entry.picker_id]
+        route, picker = routes[number], pickers[entry.resource_id]
         for error in _cart(route, picker.pick_cart, articles):
             yield f"tour {number}: {error}"
-        earliest = (max(free[picker.id], entry.job.release_time) + (picker.tour_setup_time or 0)
+        picker.require_times()
+        earliest = (max(free[picker.resource_id], entry.job.release_time) + picker.tour_setup_time
                     + route.distance / picker.speed
                     + picker.time_per_pick * len(route.batch.pick_positions))
         if not entry.end_time >= earliest - TOLERANCE * max(1, abs(earliest)):
-            yield (f"tour {number}: ends at {entry.end_time:g}, but picker {picker.id} needs "
+            yield (f"tour {number}: ends at {entry.end_time:g}, but picker {picker.resource_id} needs "
                    f"until {earliest:g}")
-        free[picker.id] = entry.end_time
+        free[picker.resource_id] = entry.end_time
     for number in range(len(routes)):
         if scheduled[number] != 1:
             yield f"tour {number}: scheduled {scheduled[number]} times"
