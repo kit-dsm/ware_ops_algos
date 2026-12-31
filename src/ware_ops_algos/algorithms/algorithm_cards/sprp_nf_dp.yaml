@@ -12,7 +12,6 @@ requirements:
     features:
       - start_node
       - end_node
-      - closest_node_to_start
       - min_aisle_position
       - max_aisle_position
       - n_aisles
@@ -20,8 +19,6 @@ requirements:
       - dist_aisle
       - dist_pick_locations
       - dist_aisle_location
-      - dist_start
-      - dist_end
     constraints:
       n_blocks:
         equals: 1

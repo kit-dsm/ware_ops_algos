@@ -86,7 +86,6 @@ def _renumbered(warehouse, aisles, locations):
         LayoutNetwork(nx.relabel_nodes(network.graph, move), move(network.start_node), move(network.end_node)),
         replace(parameters, min_aisle_position=parameters.cross_aisles[0] + locations,
                 max_aisle_position=parameters.cross_aisles[1] + locations))
-    warehouse.arguments = warehouse.layout.router_arguments()
     warehouse.locations = list(map(move, warehouse.locations))
     return warehouse
 
@@ -118,22 +117,15 @@ def cases():
 
 # ---- algorithms: functions that build them for a case
 
-def _routing(router, case, full_route=False):
-    aisles = case.warehouse.aisles if router is RatliffRosenthalRouting else {}
-    return dict(**case.warehouse.arguments, **aisles, gen_tour=full_route, gen_item_sequence=full_route)
-
-
 def _inner(router, case):
-    return dict(routing_class=router, routing_class_kwargs=_routing(router, case))
+    return dict(routing_class=router, layout=case.warehouse.layout)
 
 
 def _assignment(algorithm, case):
-    arguments = case.warehouse.arguments
-    options = dict(distance_matrix=arguments["distance_matrix"])
+    network = case.warehouse.layout.layout_network
+    options = dict(distance_matrix=network.distance_matrix, start_node=network.start_node)
     if algorithm is SinglePositionItemAssignment:
-        options |= _inner(NearestNeighbourhoodRouting, case)
-    else:
-        options["start_node"] = arguments["start_node"]
+        options = _inner(NearestNeighbourhoodRouting, case)
     return algorithm(case.domain.storage, **({} if algorithm is GreedyItemAssignment else options))
 
 
@@ -153,15 +145,15 @@ def _local_search(router, start, case):
 
 
 def _seed(criterion, similarity, case):
-    arguments = case.warehouse.arguments
-    matrix = arguments["distance_matrix"]
-    criterion = criterion(matrix, arguments["start_node"]) if criterion is ClosestToDepotSeed else criterion()
+    network = case.warehouse.layout.layout_network
+    matrix = network.distance_matrix
+    criterion = criterion(matrix, network.start_node) if criterion is ClosestToDepotSeed else criterion()
     similarity = similarity(matrix) if similarity is MinDistanceSimilarity else similarity()
     return _batching(SeedBatching, case, seed_criterion=criterion, similarity_measure=similarity)
 
 
 def _router(algorithm, case):
-    return algorithm(**_routing(algorithm, case, case.full_route))
+    return algorithm(case.warehouse.layout, gen_tour=case.full_route, gen_item_sequence=case.full_route)
 
 
 def _scheduler(algorithm, case):
@@ -205,7 +197,7 @@ ALGORITHMS = {
 def _fits(algorithm, case):
     if "RatliffRosenthal" in algorithm:
         return case.numbered_from_1
-    return algorithm != "UShapeRouting" or case.warehouse.aisles["n_aisles"] % 2 == 0
+    return algorithm != "UShapeRouting" or case.warehouse.layout.graph_data.n_aisles % 2 == 0
 
 
 def _solve(case, chain):

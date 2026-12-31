@@ -1,9 +1,10 @@
 """Router distances against distances computed without the routers."""
 
 import random
+from dataclasses import replace
 from itertools import permutations
 
-import pandas as pd
+import networkx as nx
 import pytest
 from example_warehouse import START, Warehouse
 
@@ -12,7 +13,7 @@ from ware_ops_algos.algorithms import (
     MidpointRouting, NearestNeighbourhoodRouting, RatliffRosenthalRouting, ReturnRouting,
     SShapeRouting,
 )
-from ware_ops_algos.domain_models import Article
+from ware_ops_algos.domain_models import Article, LayoutData, LayoutNetwork, LayoutType
 from ware_ops_algos.utils.fingerprint import inheritors
 
 
@@ -28,7 +29,7 @@ def test_ratliff_rosenthal_finds_the_shortest_tour(seed):
     warehouse, nodes = _instance(seed)
     shortest = min(sum(map(warehouse.distance, (START, *order), (*order, START)))
                    for order in permutations(nodes))
-    route = warehouse.route(RatliffRosenthalRouting, nodes, **warehouse.aisles)
+    route = warehouse.route(RatliffRosenthalRouting, nodes)
     assert route.distance == pytest.approx(shortest)
 
 
@@ -39,15 +40,14 @@ def test_all_methods_with_gurobi_find_the_shortest_tour(router):
     arguments = {"gen_tour": False, "gen_item_sequence": False}
     if router is ExactTSPRoutingDistanceWithWeightPrecedence:
         arguments["articles"] = [Article(i, weight=1) for i in range(len(nodes))]  # no order needed
-    shortest = warehouse.route(RatliffRosenthalRouting, nodes, **warehouse.aisles).distance
+    shortest = warehouse.route(RatliffRosenthalRouting, nodes).distance
     assert warehouse.route(router, nodes, **arguments).distance == pytest.approx(shortest)
 
 
 @pytest.mark.parametrize("seed", range(60))
 def test_ratliff_rosenthal_tour_is_as_long_as_the_distance(seed):
     warehouse, nodes = _instance(seed)
-    route = warehouse.route(RatliffRosenthalRouting, nodes, gen_tour=True, gen_item_sequence=True,
-                            **warehouse.aisles)
+    route = warehouse.route(RatliffRosenthalRouting, nodes, gen_tour=True, gen_item_sequence=True)
     assert route.path[0] == route.path[-1] == START
     assert sum(map(warehouse.distance, route.path, route.path[1:])) == pytest.approx(route.distance)
     assert set(nodes) <= set(route.path)
@@ -57,7 +57,7 @@ def test_ratliff_rosenthal_tour_is_as_long_as_the_distance(seed):
 def test_ratliff_rosenthal_uses_the_distance_between_locations():
     # Aisle 2 is left at the front and at the rear, which skips 4 * 2 between its picks.
     warehouse = Warehouse(3, 5, dist_pick_locations=2)
-    route = warehouse.route(RatliffRosenthalRouting, [(1, 2), (2, 1), (2, 5), (3, 3)], **warehouse.aisles)
+    route = warehouse.route(RatliffRosenthalRouting, [(1, 2), (2, 1), (2, 5), (3, 3)])
     assert route.distance == 30
 
 
@@ -83,7 +83,7 @@ def test_midpoint_routing_walks_through_two_aisles_only_for_picks_in_the_rear_ha
     aisles = {}
     for aisle, y in nodes:
         aisles.setdefault(aisle, []).append(y)
-    rear = warehouse.arguments["max_aisle_position"]
+    rear = warehouse.layout.graph_data.cross_aisles[1]
     first, *between, last = sorted(aisles) if len(aisles) > 1 else (*aisles, *aisles)
     distance = 2 * warehouse.distance(START, (last, 0))
     if first == last:
@@ -138,16 +138,11 @@ def test_aisles_do_not_have_to_start_at_0(router, seed):
     def move(node):
         return node[0], node[1] + 10
 
-    arguments = warehouse.arguments
-    matrix = arguments["distance_matrix"]
-    matrix.index = matrix.columns = pd.MultiIndex.from_tuples(map(move, matrix.index))
-    for name in ("start_node", "end_node", "closest_node_to_start"):
-        arguments[name] = move(arguments[name])
-    for name in ("min_aisle_position", "max_aisle_position"):
-        arguments[name] += 10
-    arguments["node_list"] = list(map(move, arguments["node_list"]))
-    arguments["node_to_idx"] = {move(node): i for node, i in arguments["node_to_idx"].items()}
-    arguments["idx_to_node"] = dict(enumerate(arguments["node_list"]))
+    network, parameters = warehouse.layout.layout_network, warehouse.layout.graph_data
+    front, rear = parameters.cross_aisles
+    warehouse.layout = LayoutData(
+        LayoutType.CONVENTIONAL, LayoutNetwork(nx.relabel_nodes(network.graph, move), move(START), move(START)),
+        replace(parameters, min_aisle_position=front + 10, max_aisle_position=rear + 10))
     assert warehouse.route(router, map(move, nodes)).distance == pytest.approx(distance)
 
 

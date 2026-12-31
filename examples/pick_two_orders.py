@@ -67,7 +67,7 @@ def main() -> dict:
     for batch in batches:
         print(f"batch {batch.batch_id}: orders {[order.order_id for order in batch.orders]}")
     # [routing]
-    router = SShapeRouting(**layout.router_arguments(), gen_tour=True, gen_item_sequence=True)
+    router = SShapeRouting(layout, gen_tour=True, gen_item_sequence=True)
     solution = router.solve_batches(batches)
     route = solution.route  # the only one, because both orders are in one batch
 

@@ -21,12 +21,8 @@ def _solve(router, nodes=NODES, capacity=4, **arguments):
     orders = [WarehouseOrder(i, pick_positions=tuple(picks[2 * i:2 * i + 2])) for i in range(len(picks) // 2)]
     if router is ExactCombinedBatchingRouting:
         arguments["pick_cart"] = PickCart([DimensionType.ITEMS], [capacity])
-    warehouse = Warehouse(3, 4).arguments
-    warehouse.update(gen_tour=False, gen_item_sequence=True, **arguments)
-    if router is not ExactTSPRoutingDistance:
-        for name in ("closest_node_to_start", "min_aisle_position", "max_aisle_position"):
-            warehouse.pop(name)
-    return router(**warehouse).solve(orders if router is ExactCombinedBatchingRouting else BatchObject(0, orders))
+    solver = router(Warehouse(3, 4).layout, gen_item_sequence=True, **arguments)
+    return solver.solve(orders if router is ExactCombinedBatchingRouting else BatchObject(0, orders))
 
 
 def test_no_tour_exists():

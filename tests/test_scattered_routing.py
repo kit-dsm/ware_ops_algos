@@ -34,17 +34,17 @@ def _instance(seed):
 def test_scattered_routing_saves_a_batch_that_can_be_scheduled(seed):
     warehouse, domain = _instance(seed)
     stock = domain.storage.copy()
-    router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
+    router = RatliffRosenthalScatteredRouting(warehouse.layout, domain.storage)
     routes = router.solve_orders(domain.orders.orders).routes
     assert domain.storage.stock == stock.stock
     for order, route in zip(domain.orders.orders, routes, strict=True):
-        minmin = MinMinItemAssignment(stock, warehouse.arguments["distance_matrix"], START).solve(
+        minmin = MinMinItemAssignment(stock, warehouse.matrix, START).solve(
             [order]).resolved_orders[0].pick_positions
         picks = route.batch.pick_positions
         stock.take(picks)
         # The distance is the shortest tour through the chosen locations and not above that of MinMin.
         chosen, other = (
-            RatliffRosenthalRouting(**warehouse.arguments, **warehouse.aisles).solve(
+            RatliffRosenthalRouting(warehouse.layout).solve(
                 BatchObject(0, [WarehouseOrder(1, pick_positions=tuple(p))])).route.distance
             for p in (picks, minmin))
         assert route.distance == pytest.approx(chosen)
@@ -60,7 +60,7 @@ def test_orders_in_one_tour_share_the_stock():
     domain = _domain(warehouse, [Article(1)], stock,
                      [Order(i, order_positions=[OrderPosition(i, 1, amount)]) for i, amount in ((1, 1), (2, 2))],
                      [Resource(0)])
-    router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
+    router = RatliffRosenthalScatteredRouting(warehouse.layout, domain.storage)
     route = router.solve([order.order_positions[0] for order in domain.orders.orders]).route
     assert route.order_numbers == {1, 2}
     check_solution(domain, [route])

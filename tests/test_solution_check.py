@@ -78,11 +78,11 @@ def _random_domain(seed):
 
 
 def _routes(warehouse, domain, assignment, batching, router, full_route):
-    matrix, cart = warehouse.arguments["distance_matrix"], domain.resources.pick_cart
-    inner = dict(routing_class=NearestNeighbourhoodRouting, routing_class_kwargs=warehouse.arguments)
+    matrix, cart = warehouse.matrix, domain.resources.pick_cart
+    inner = dict(routing_class=NearestNeighbourhoodRouting, layout=warehouse.layout)
     options = {
         GreedyItemAssignment: {},
-        SinglePositionItemAssignment: dict(distance_matrix=matrix, **inner),
+        SinglePositionItemAssignment: inner,
     }.get(assignment, dict(distance_matrix=matrix, start_node=START))
     orders = assignment(domain.storage, **options).solve(domain.orders.orders).resolved_orders
     options = {
@@ -93,10 +93,7 @@ def _routes(warehouse, domain, assignment, batching, router, full_route):
                                   neighborhood_classes=[SwapNeighborhood, ShiftNeighborhood]),
     }.get(batching, {})
     batches = batching(cart, domain.articles, **options).solve(orders).batches
-    # Ratliff/Rosenthal routing returns only the distance.
-    options = (warehouse.aisles if router is RatliffRosenthalRouting else
-               dict(gen_tour=full_route, gen_item_sequence=full_route))
-    return router(**warehouse.arguments, **options).solve_batches(batches).routes
+    return router(warehouse.layout, gen_tour=full_route, gen_item_sequence=full_route).solve_batches(batches).routes
 
 
 @pytest.mark.parametrize(("assignment", "batching"), product(ASSIGNMENTS, BATCHINGS))

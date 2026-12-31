@@ -8,7 +8,7 @@ from ware_ops_algos.algorithms.algorithm_interfaces import (
 from ware_ops_algos.algorithms.batching.batching import Batching
 from ware_ops_algos.algorithms.batching.moves import Neighborhood
 from ware_ops_algos.algorithms.routing.routing import Routing
-from ware_ops_algos.domain_models import PickCart, Articles
+from ware_ops_algos.domain_models import Articles, LayoutData, PickCart
 
 
 class LocalSearchBatching(Batching):
@@ -17,9 +17,10 @@ class LocalSearchBatching(Batching):
         pick_cart: PickCart,
         articles: Articles,
         routing_class: type[Routing],
-        routing_class_kwargs: dict,
+        layout: LayoutData,
         start_batching_class: type[Batching],
         neighborhood_classes: list[type[Neighborhood]],
+        routing_class_kwargs: dict | None = None,
         start_batching_kwargs: dict | None = None,
         time_limit: float = 120.0,
         verbose: bool = False,
@@ -27,14 +28,13 @@ class LocalSearchBatching(Batching):
         super().__init__(pick_cart, articles)
 
         self.routing_class = routing_class
-        self.routing_class_kwargs = routing_class_kwargs
         self.start_batching_class = start_batching_class
         self.start_batching_kwargs = start_batching_kwargs or {}
         self.time_limit = time_limit
         self.verbose = verbose
 
         self._route_cache = {}
-        self._router = routing_class(**routing_class_kwargs)
+        self._router = routing_class(layout, **(routing_class_kwargs or {}))
         self._start_time = None
 
         self.neighborhoods = [

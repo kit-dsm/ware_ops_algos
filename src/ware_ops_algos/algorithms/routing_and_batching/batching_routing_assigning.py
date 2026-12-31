@@ -1,7 +1,6 @@
 import time
 
 import pandas as pd
-import numpy as np
 from abc import ABC
 from gurobipy import *
 import gurobipy as gp
@@ -10,39 +9,22 @@ from ware_ops_algos.algorithms.algorithm_interfaces import (
     BatchObject, NodeType, Route, RouteNode, RoutingSolution, WarehouseOrder,
 )
 # from ware_ops_algos.algorithms.batching.batching_utils import build_pick_lists
-from ware_ops_algos.domain_models import PickCart
+from ware_ops_algos.domain_models import LayoutData, PickCart
 
 from ware_ops_algos.algorithms.routing.routing import Routing, check_solved
 
 
 class RoutingBatchingAssigning(Routing, ABC):
-    """Base class for routing algorithms.
-    :param network_graph: the network graph
-    :param order_list: list of orders or just one order, each order is a dictionary with at least keys 'batch_number' or 'order_number'
-    :param distance_matrix: the distance matrix
-    :param pick_cart: cart that all pickers have
-    :param kwargs: additional keyword arguments"""
+    """Base class of the methods that determine batches and tours together.
 
-    def __init__(self,
-                 start_node: tuple[int, int],
-                 end_node: tuple[int, int],
-                 distance_matrix: pd.DataFrame,
-                 predecessor_matrix: np.array,
-                 pick_cart: PickCart,
-                 gen_tour: bool = False,
-                 gen_item_sequence: bool = False,
-                 time_limit: int | None =None,
-                 **kwargs):
+    Args:
+        layout: Layout of the warehouse.
+        pick_cart: Cart that all pickers have.
+        time_limit: Time limit of Gurobi in seconds.
+    """
 
-        super().__init__(
-            start_node=start_node,
-            end_node=end_node,
-            distance_matrix=distance_matrix,
-            predecessor_matrix=predecessor_matrix,
-            gen_tour=gen_tour,
-            gen_item_sequence=gen_item_sequence,
-            **kwargs
-        )
+    def __init__(self, layout: LayoutData, pick_cart: PickCart, time_limit: int | None = None, **kwargs):
+        super().__init__(layout, **kwargs)
 
         self.pick_cart = pick_cart
         self.distance_per_batch = None # Placeholder for distances
@@ -74,10 +56,6 @@ class RoutingBatchingAssigning(Routing, ABC):
         self.set_order_numbers = None  # Set of order numbers
         self.set_batch_numbers = None  # Set of batch numbers
 
-
-
-        self.gen_tour = gen_tour  # Generate tour
-        self.gen_item_sequence = gen_item_sequence  # Generate item sequence
         self.time_limit = time_limit
 
 
@@ -141,29 +119,8 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
 
     algo_name = "ExactCombinedBatchingRouting"
 
-    def __init__(
-        self,
-        start_node: tuple[int, int],
-        end_node: tuple[int, int],
-        distance_matrix: pd.DataFrame,
-        predecessor_matrix: np.ndarray,
-        pick_cart: PickCart,
-        gen_tour: bool = False,
-        gen_item_sequence: bool = False,
-        time_limit: int | None = None,
-        **kwargs,
-    ):
-        super().__init__(
-            start_node=start_node,
-            end_node=end_node,
-            distance_matrix=distance_matrix,
-            predecessor_matrix=predecessor_matrix,
-            pick_cart=pick_cart,
-            gen_tour=gen_tour,
-            gen_item_sequence=gen_item_sequence,
-            time_limit=time_limit,
-            **kwargs,
-        )
+    def __init__(self, layout: LayoutData, pick_cart: PickCart, time_limit: int | None = None, **kwargs):
+        super().__init__(layout, pick_cart, time_limit, **kwargs)
 
         # New variables (set in _set_decision_variables)
         self.a = None   # batch-active indicator

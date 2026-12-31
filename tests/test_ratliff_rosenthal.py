@@ -28,21 +28,6 @@ ORDER_POSITIONS = [
     for i in range(1, 13)
 ]
 
-RR_KWARGS = dict(
-    start_node=(0, 0),
-    end_node=(4, 0),
-    closest_node_to_start=(0, 0),
-    min_aisle_position=1,
-    max_aisle_position=6,
-    n_aisles=6,
-    n_pick_locations=15,
-    dist_aisle=2,
-    dist_pick_locations=1,
-    dist_aisle_location=1,
-    dist_start=1,
-    dist_end=1,
-)
-
 
 @pytest.fixture
 def batch():
@@ -51,13 +36,6 @@ def batch():
     orders = OrdersDomain(OrderType.STANDARD, orders=[order])
     ia_sol = GreedyItemAssignment(storage).solve(orders.orders)
     return BatchObject(0, ia_sol.resolved_orders)
-
-
-def test_rr_returns_solution(batch):
-    router = RatliffRosenthalRouting(**RR_KWARGS)
-    sol = router.solve(batch)
-    assert sol is not None
-    assert sol.route.distance > 0
 
 
 def test_rr_reconstructed_tour_has_the_same_distance_and_all_picks(batch):
@@ -70,7 +48,7 @@ def test_rr_reconstructed_tour_has_the_same_distance_and_all_picks(batch):
     graph.add_edge((0, -2), (1, 0), weight=1)
     network = LayoutNetwork(graph, (0, -1), (0, -2))
     layout, matrix = LayoutData(LayoutType.CONVENTIONAL, network, parameters), network.distance_matrix
-    router = RatliffRosenthalRouting(**layout.router_arguments(aisles=True), gen_tour=True, gen_item_sequence=True)
+    router = RatliffRosenthalRouting(layout, gen_tour=True, gen_item_sequence=True)
     route = router.solve(batch).route
     positions = [node.position for node in route.nodes]
 

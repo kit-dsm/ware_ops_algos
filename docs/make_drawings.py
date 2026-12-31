@@ -17,7 +17,7 @@ from ware_ops_algos.algorithms.routing.routing import UShapeRouting
 from ware_ops_algos.domain_models import Article, Articles, ArticleType, DimensionType, Location, PickCart
 
 WAREHOUSE = example()
-AISLES, LOCATIONS = WAREHOUSE.aisles["n_aisles"], WAREHOUSE.aisles["n_pick_locations"]
+AISLES, LOCATIONS = WAREHOUSE.layout.graph_data.n_aisles, WAREHOUSE.layout.graph_data.n_pick_locations
 TOUR = dict(gen_tour=True, gen_item_sequence=True)
 
 # Name of the drawing: title, router, short description
@@ -40,8 +40,7 @@ def tour(name):
     """The picks and the tour of a router in the example."""
     router = ROUTERS[name][1]
     picks = U_SHAPE_PICKS if name == "u_shape" else PICKS
-    arguments = WAREHOUSE.aisles if name == "ratliff_rosenthal" else {}
-    return picks, WAREHOUSE.route(router, picks, **arguments, **TOUR)
+    return picks, WAREHOUSE.route(router, picks, **TOUR)
 
 
 def draw(title, colors, route, u_shape=False):
@@ -76,7 +75,7 @@ def batching():
     for name, algorithm in [
         ("FIFO", OrderNrFifoBatching(cart, articles)),
         ("Savings", ClarkAndWrightBatching(cart, articles, routing_class=SShapeRouting,
-                                           routing_class_kwargs=WAREHOUSE.arguments))]:
+                                           layout=WAREHOUSE.layout))]:
         for number, batch in enumerate(algorithm.solve(orders).batches, 1):
             nodes = {node: colors[order.order_id] for order in batch.orders for node in locations[order.order_id]}
             route = WAREHOUSE.route(SShapeRouting, list(nodes), **TOUR)

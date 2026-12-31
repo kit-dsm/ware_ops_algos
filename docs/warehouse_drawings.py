@@ -165,8 +165,7 @@ def _graph(title, layout, columns, rows, width, notes):
             lines.append(f'<rect x="{x - 9}" y="{y - 9}" width="18" height="18" fill="white" stroke="{NAVY}" '
                          f'stroke-width="2"/>')
         elif node[1] in cross:
-            color = GREEN if node == network.closest_node_to_start else NAVY
-            lines.append(f'<circle cx="{x}" cy="{y}" r="{7 if color == GREEN else 5}" fill="{color}"/>')
+            lines.append(f'<circle cx="{x}" cy="{y}" r="5" fill="{NAVY}"/>')
         else:
             lines.append(f'<rect x="{x - 7}" y="{y - 7}" width="14" height="14" fill="white" stroke="{NAVY}" '
                          f'stroke-width="2"/>')
@@ -197,12 +196,11 @@ def nodes(example):
     rows = {y: 90 + 48 * (rear - y) for y in range(front, rear + 1)}
     rows[network.start_node[1]] = rows[front] + 52
     first, last = columns[aisles[0]], columns[aisles[-1]]
-    entry, start = network.closest_node_to_start, network.start_node
+    start = network.start_node
     notes = [text(columns[a], 66, f"aisle {a}", "middle", 12) for a in aisles]
     notes += [
         _label(last + 32, rows[rear] - 2, "rear cross aisle", f"y = {rear}"),
         _label(last + 32, rows[front] - 2, "front cross aisle", f"y = {front}"),
-        _label(first - 24, rows[front] - 2, "closest_node_to_start", f"node {entry}", "end"),
         _label(first - 24, rows[start[1]] - 2, "start_node, end_node", f"node {start}", "end"),
         _label(first - 24, rows[2] - 2, "storage location", f"node {(aisles[0], 2)}", "end"),
         _measure(columns[2], rows[rear] + 20, columns[3], rows[rear] + 20, "dist_aisle",
@@ -211,8 +209,6 @@ def nodes(example):
                  (rows[3] + rows[2]) / 2 + 4),
         _measure(last + 20, rows[1], last + 20, rows[front] - 4, "dist_bottom_to_pick_location", last + 32,
                  (rows[1] + rows[front]) / 2 - 6),
-        _measure(first + 16, rows[front] + 8, first + 16, rows[start[1]], "dist_start, dist_end", first + 28,
-                 rows[front] + 34),
     ]
     return _graph("Nodes and distances", layout, columns, rows, 720, notes)
 
@@ -223,7 +219,8 @@ def explicit(_):
     network = layout.layout_network
     distances, unit = network.distance_matrix, 38
     front, rear = layout.graph_data.cross_aisles
-    aisles, entry = sorted({x for x, _ in network.graph}), network.closest_node_to_start
+    aisles = sorted({x for x, _ in network.graph})
+    entry = (aisles[0], front)
     columns = {a: 186 + unit * distances.at[entry, (a, front)] for a in aisles}
     bottom = 76 + unit * distances.at[entry, (entry[0], rear)]
     rows = {y: bottom - unit * distances.at[entry, (entry[0], y)] for y in range(front, rear + 1)}
@@ -235,7 +232,6 @@ def explicit(_):
                      else text(ax + 11, (ay + by) / 2 + 4, f"{length:g}", size=12))
     left, right = columns[aisles[0]] - 20, columns[aisles[-1]] + 24
     notes += [
-        _label(left, rows[front] - 6, "closest_node_to_start", entry, "end"),
         _label(left, rows[network.start_node[1]] - 0, "start_node", network.start_node, "end"),
         _label(right, rows[network.end_node[1]] - 0, "end_node", network.end_node),
         _label(right, rows[rear] - 2, "rear cross aisle", f"y = {rear}"),

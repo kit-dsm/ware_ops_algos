@@ -5,7 +5,7 @@ from enum import Enum
 from itertools import pairwise
 from math import isclose, isfinite
 from numbers import Real
-from typing import Any, Hashable, Optional
+from typing import Hashable, Optional
 
 import networkx as nx
 import numpy as np
@@ -123,45 +123,6 @@ class LayoutNetwork:
         """All nodes, in the order of `graph`."""
         return list(self.graph.nodes)
 
-    @property
-    def closest_node_to_start(self) -> Hashable:
-        """Node at which the tour enters the aisles: the nearest neighbor of the start, or the start itself if
-        it lies in an aisle or a cross aisle, so that a shortest path between two of its neighbors leads
-        through it.
-        """
-        return self._closest(self.start_node, arriving=False)
-
-    @property
-    def closest_node_to_end(self) -> Hashable:
-        """Node at which the tour leaves the aisles, determined as `closest_node_to_start`."""
-        return self._closest(self.end_node, arriving=True)
-
-    @property
-    def dist_start(self) -> float:
-        """Distance from the start to `closest_node_to_start`."""
-        return self._distances()(self.start_node, self.closest_node_to_start)
-
-    @property
-    def dist_end(self) -> float:
-        """Distance from `closest_node_to_end` to the end."""
-        return self._distances()(self.closest_node_to_end, self.end_node)
-
-    def _distances(self):
-        index = {node: i for i, node in enumerate(self.distance_matrix.index)}
-        values = self.distance_matrix.values
-        return lambda a, b: float(values[index[a], index[b]])
-
-    def _closest(self, node: Hashable, arriving: bool) -> Hashable:
-        distance = self._distances()
-        following = [n for n in self.graph[node] if n != node]
-        previous = [n for n in self.graph.pred[node] if n != node] if self.graph.is_directed() else following
-        for a in previous:
-            for b in following:
-                if a != b and isclose(distance(a, node) + distance(node, b), distance(a, b)):
-                    return node
-        if arriving:
-            return min(previous, key=lambda n: distance(n, node), default=node)
-        return min(following, key=lambda n: distance(node, n), default=node)
 
 
 def _is_pair(node: Hashable) -> bool:
@@ -285,42 +246,10 @@ class LayoutData(BaseDomainObject):
             raise ValueError(f"the parameters state {name}={stated:g}, but the graph has {distance:g} "
                              f"from {source} to {target}")
 
-    def router_arguments(self, aisles: bool = False) -> dict[str, Any]:
-        """The values of the layout that a router needs.
-
-        Without parallel aisles, the positions of the cross aisles are `None`, and only routers that do not
-        need them can be created.
-
-        Args:
-            aisles: Add the dimensions of the aisles for Ratliff/Rosenthal.
-        """
-        network, parameters = self.layout_network, self.graph_data
-        nodes = network.node_list
-        front, rear = parameters.cross_aisles if parameters else (None, None)
-        arguments = dict(
-            start_node=network.start_node, end_node=network.end_node,
-            closest_node_to_start=network.closest_node_to_start,
-            min_aisle_position=front, max_aisle_position=rear,
-            distance_matrix=network.distance_matrix, predecessor_matrix=network.predecessor_matrix,
-            node_list=nodes, node_to_idx={node: i for i, node in enumerate(nodes)},
-            idx_to_node=dict(enumerate(nodes)),
-        )
-        if aisles:
-            if parameters is None:
-                raise ValueError("the layout has no parameters, but Ratliff/Rosenthal needs parallel aisles")
-            arguments.update(
-                n_aisles=parameters.n_aisles, n_pick_locations=parameters.n_pick_locations,
-                dist_aisle=parameters.dist_aisle, dist_pick_locations=parameters.dist_pick_locations,
-                dist_aisle_location=parameters.dist_bottom_to_pick_location,
-                dist_start=network.dist_start, dist_end=network.dist_end,
-            )
-        return arguments
-
     def get_features(self) -> dict[str, any]:
         network = self.layout_network
         values = {name: getattr(network, name) for name in (
-            "graph", "distance_matrix", "predecessor_matrix", "start_node", "end_node", "node_list",
-            "closest_node_to_start", "closest_node_to_end", "dist_start", "dist_end")}
+            "graph", "distance_matrix", "predecessor_matrix", "start_node", "end_node", "node_list")}
         if self.graph_data:
             values |= {f.name: getattr(self.graph_data, f.name) for f in fields(self.graph_data)}
             values["min_aisle_position"], values["max_aisle_position"] = self.graph_data.cross_aisles

@@ -9,7 +9,7 @@ from ware_ops_algos.algorithms import Algorithm
 from ware_ops_algos.algorithms.batching.batching_utils import CapacityChecker
 from ware_ops_algos.algorithms.routing.routing import Routing
 from ware_ops_algos.algorithms.algorithm_interfaces import BatchingSolution, BatchObject, WarehouseOrder
-from ware_ops_algos.domain_models import PickCart, Articles
+from ware_ops_algos.domain_models import Articles, LayoutData, PickCart
 
 
 class Batching(Algorithm[list[WarehouseOrder], BatchingSolution], ABC):
@@ -127,18 +127,20 @@ class DueDateBatching(PriorityBatching):
 class SavingsBatching(Batching, ABC):
     """
     Base class for savings-based batching algorithms.
+
+    The router gets the layout and further options from `routing_class_kwargs`.
     """
 
     def __init__(self,
                  pick_cart: PickCart,
                  articles: Articles,
                  routing_class: Type[Routing],
-                 routing_class_kwargs,
+                 layout: LayoutData,
+                 routing_class_kwargs: dict | None = None,
                  time_limit: float | None = None):
         super().__init__(pick_cart, articles)
         self.routing_class = routing_class
-        self.routing_class_kwargs = routing_class_kwargs
-        self._router = routing_class(**routing_class_kwargs)
+        self._router = routing_class(layout, **(routing_class_kwargs or {}))
         self._route_cache = {}
         self.time_limit = time_limit
         self.algo_name = f"{self.routing_class.algo_name}_SavingsBatching"

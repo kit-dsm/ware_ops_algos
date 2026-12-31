@@ -57,19 +57,18 @@ Nodes and assumptions
 ~~~~~~~~~~~~~~~~~~~~~
 
 .. image:: _generated/warehouse_nodes.svg
-   :alt: Graph with start node, entry node, cross aisles, storage locations and distances.
+   :alt: Graph with start node, cross aisles, storage locations and distances.
 
-The ``weight`` of an edge is its length, and every edge needs one. In a directed graph, an edge can be used only in its direction, for
-example in a one-way aisle. In an aisle, a node is a pair ``(x, y)``. All other nodes can also have a name, for
-example a packing station. The coordinates and names only identify the nodes, whereas all distances result from the edge weights,
-unless the data states its own ``distance_matrix``. A storage location refers to the node at which its items are
-picked. The picker has to be able to walk from the start to every storage location and from there to the end.
+The ``weight`` of an edge is its length, and every edge needs one. In a directed graph, an edge can be used only
+in its direction, for example in a one-way aisle. In an aisle, a node is a pair ``(x, y)``. All other nodes can
+also have a name, for example a packing station. The coordinates and names only identify the nodes, whereas all
+distances result from the edge weights, unless the data states its own ``distance_matrix``. A storage location
+refers to the node at which its items are picked. The picker has to be able to walk from the start to every
+storage location and from there to the end.
 
-Every tour starts at ``start_node`` and ends at ``end_node``, which can be different nodes.
-``closest_node_to_start`` is the node at which the tour reaches the aisles. It is the nearest neighbor of the
-start. If the start itself lies in an aisle or a cross aisle, so that a shortest path between two of its neighbors
-leads through it, it is the start. ``closest_node_to_end``, ``dist_start`` and ``dist_end`` are calculated in the
-same way.
+Every tour starts at ``start_node`` and ends at ``end_node``, which can be different nodes. Each of them can be
+connected to one node or to several, and the picker walks directly to the first aisle of the tour. A router takes
+both from the layout, but they can also be given to the router if its tours start or end somewhere else.
 
 In a warehouse with parallel aisles, the nodes of an aisle have the same ``x``, the aisles are numbered from left
 to right, and ``y`` increases from front to rear. The routers differ in the layouts that they can be used for.
@@ -88,13 +87,7 @@ to right, and ``y`` increases from front to rear. The routers differ in the layo
    * - Ratliff/Rosenthal
      - Parallel aisles in one block
 
-Midpoint and Largest gap are meant for a ``closest_node_to_start`` at the front. With a depot at the rear, their
-tours are valid, but they can be long. Ratliff/Rosenthal calculates the distances from ``LayoutParameters`` instead
-of the graph. It also requires equal distances at the front and at the rear of the aisles, and a start and end at
-the front of the same aisle.
-
-``layout.router_arguments()`` returns the values of the layout that a router needs. With ``aisles=True``, it also
-returns the dimensions for Ratliff/Rosenthal.
+The other conditions of a router are part of its description in :doc:`routing`.
 
 A layout with ``LayoutType.CONVENTIONAL`` is checked when it is created. An error names the problem if
 
@@ -105,8 +98,8 @@ A layout with ``LayoutType.CONVENTIONAL`` is checked when it is created. An erro
 - the graph has a shorter way between two aisles than the cross aisle, for example through the depot.
 
 Only ``n_pick_locations`` is not compared with the graph, because some data sets contain only the locations that
-are used. A layout with ``LayoutType.UNCONVENTIONAL`` has no parameters. Routers that need parallel aisles raise an error
-for it.
+are used. A layout with ``LayoutType.UNCONVENTIONAL`` has no parameters, and routers that need parallel aisles
+raise an error for it.
 
 Several blocks
 ~~~~~~~~~~~~~~
@@ -133,8 +126,9 @@ other edges.
 .. literalinclude:: ../../examples/layouts.py
    :pyobject: start_at_any_aisle
 
-At present, only the exact methods choose the best aisle for the start. The heuristics always begin at
-``closest_node_to_start``.
+The exact methods choose the best aisles for the start and the end. The heuristics start at the first aisle that
+they visit, and the tour ends at the last one. Ratliff/Rosenthal cannot be used, because it needs a depot at one
+aisle.
 
 Your own layout
 ~~~~~~~~~~~~~~~
