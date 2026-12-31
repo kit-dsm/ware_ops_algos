@@ -9,6 +9,7 @@ from ware_ops_algos.domain_models import (
     Article, Articles, ArticleType, BaseWarehouseDomain, DimensionType, LayoutData, LayoutNetwork,
     LayoutParameters, LayoutType, Location, Order, OrderPosition, OrdersDomain, OrderType, PickCart,
     Resource, Resources, ResourceType, Stock, StorageLocations, StorageType,
+    generate_parallel_aisles,
 )
 
 
@@ -18,12 +19,13 @@ def main() -> dict:
         n_aisles=4, n_pick_locations=4, n_blocks=1,
         dist_aisle=1, dist_pick_locations=1,
         dist_bottom_to_pick_location=1, dist_top_to_pick_location=1,
-        min_aisle_position=0, max_aisle_position=5,
     )
-    # [network]
-    network = LayoutNetwork.from_parameters(
-        parameters, start_node=(1, -1), end_node=(1, -1),
-        closest_node_to_start=(1, 0), closest_node_to_end=(1, 0), dist_start=1, dist_end=1)
+    # [graph]
+    graph = generate_parallel_aisles(parameters)
+    depot = (1, -1)
+    graph.add_edge(depot, (1, 0), weight=1)
+    # [layout]
+    network = LayoutNetwork(graph, start_node=depot, end_node=depot)
     layout = LayoutData(LayoutType.CONVENTIONAL, network, parameters)
 
     print(f"{network.distance_matrix.at[(2, 2), (3, 1)]:g} m")

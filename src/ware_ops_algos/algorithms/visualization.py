@@ -10,8 +10,17 @@ from matplotlib.axes import Axes
 from ware_ops_algos.algorithms import ScheduledJob
 
 
+def _positions(graph: nx.Graph) -> dict:
+    """The attribute `pos` of each node or, if it is not given, the coordinates of the node."""
+    positions = {node: pos if pos is not None else node for node, pos in graph.nodes(data="pos")}
+    named = [node for node, pos in positions.items() if not isinstance(pos, tuple | list) or len(pos) != 2]
+    if named:
+        raise ValueError(f"the nodes {named} have no coordinates, state them as attribute pos")
+    return positions
+
+
 def render_graph(G, plot: bool = True, out_name=False, draw_edge_labels=False, with_labels=False, dpi=700, font_size=5, node_size=50, node_color='lightblue') -> None:
-    pos = nx.get_node_attributes(G, 'pos')
+    pos = _positions(G)
     nx.draw(G, pos=pos, with_labels=with_labels, node_color=node_color, font_size=font_size, node_size=node_size)
     weight = nx.get_edge_attributes(G, 'weight')
     if draw_edge_labels:
@@ -26,7 +35,7 @@ def render_graph(G, plot: bool = True, out_name=False, draw_edge_labels=False, w
 
 def plot_route(network_graph: nx.Graph, route: list[tuple[int, int]]):
     """Visualizes a picker route"""
-    pos = nx.get_node_attributes(network_graph, 'pos')
+    pos = _positions(network_graph)
     plt.figure(figsize=(10, 8))
     plt.title("Route Visualization")
 
@@ -43,7 +52,7 @@ def plot_route(network_graph: nx.Graph, route: list[tuple[int, int]]):
 
 def plot_route_with_directions(network_graph: nx.Graph, route: list[tuple[int, int]]):
     """Visualizes a picker route with direction arrows, including repeated edges."""
-    pos = nx.get_node_attributes(network_graph, 'pos')
+    pos = _positions(network_graph)
     plt.figure(figsize=(10, 8))
     plt.title("Route with Directions")
 

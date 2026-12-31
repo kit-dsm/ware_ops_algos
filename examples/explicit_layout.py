@@ -2,12 +2,13 @@
 
 import networkx as nx
 
-from ware_ops_algos.domain_models import LayoutData, LayoutNetwork, LayoutParameters, LayoutType
-from ware_ops_algos.domain_models.layout.graph_generators import ExplicitGraphGenerator
+from ware_ops_algos.domain_models import (
+    LayoutData, LayoutNetwork, LayoutParameters, LayoutType, generate_from_arcs,
+)
 
 
 def explicit_graph() -> nx.Graph:
-    nodes = {
+    vertices = {
         "start": (1, -1, "start"), "end": (3, -1, "end"),
         "f1": (1, 0, "front"), "a1": (1, 1, "storage"),
         "b1": (1, 2, "storage"), "r1": (1, 3, "rear"),
@@ -23,9 +24,7 @@ def explicit_graph() -> nx.Graph:
         ("f3", "a3", 1), ("a3", "b3", 2), ("b3", "r3", 1),
         ("f1", "f2", 3), ("f2", "f3", 5), ("r1", "r2", 3), ("r2", "r3", 5),
     ]
-    generator = ExplicitGraphGenerator(nodes, arcs)
-    generator.populate_graph()
-    return generator.G
+    return generate_from_arcs(vertices, arcs)
 
 
 def explicit_layout() -> LayoutData:
@@ -33,7 +32,7 @@ def explicit_layout() -> LayoutData:
     # The distances between the aisles differ, so the parameters do not state them.
     parameters = LayoutParameters(
         n_aisles=3, n_pick_locations=2, dist_bottom_to_pick_location=1, dist_top_to_pick_location=1,
-        dist_pick_locations=2, min_aisle_position=0, max_aisle_position=3)
+        dist_pick_locations=2)
     return LayoutData(LayoutType.CONVENTIONAL, network, parameters)
 
 

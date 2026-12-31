@@ -57,7 +57,7 @@ def test_goods_have_the_same_color_in_all_drawings(two_orders):
     # shirts and mugs: the cells in the warehouse, then one square for each piece
     pieces = {"layout": (0, 0), "storage": (2 + 5, 1 + 9), "orders": (2 + 5 + 5, 1 + 3 + 3),
               "tour": (2 + 5, 1 + 3), "chain": (0, 0),
-              "nodes": (0, 0), "explicit": (0, 0)}
+              "nodes": (0, 0), "blocks": (0, 0), "explicit": (0, 0)}
     for name, drawing in warehouse_drawings.DRAWINGS.items():
         content = drawing(two_orders)
         assert (content.count(PICK), content.count(warehouse_drawings.COLORS["mug"])) == pieces[name]

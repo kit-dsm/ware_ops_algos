@@ -22,6 +22,7 @@ from ware_ops_algos.domain_models import (
     StorageType,
     WarehouseInfo,
     WarehouseInfoType,
+    generate_parallel_aisles,
 )
 
 
@@ -34,18 +35,11 @@ def build_domain() -> BaseWarehouseDomain:
         dist_bottom_to_pick_location=1,
         dist_pick_locations=1,
         dist_aisle=2,
-        min_aisle_position=0,
-        max_aisle_position=5,
     )
-    layout_network = LayoutNetwork.from_parameters(
-        layout_parameters,
-        start_node=(0, 0),
-        end_node=(0, 5),
-        closest_node_to_start=(1, 0),
-        closest_node_to_end=(1, 5),
-        dist_start=1,
-        dist_end=1,
-    )
+    graph = generate_parallel_aisles(layout_parameters)
+    graph.add_edge((0, 0), (1, 0), weight=1)
+    graph.add_edge((0, 5), (1, 5), weight=1)
+    layout_network = LayoutNetwork(graph, start_node=(0, 0), end_node=(0, 5))
     layout = LayoutData(
         tpe=LayoutType.CONVENTIONAL,
         layout_network=layout_network,

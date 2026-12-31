@@ -5,6 +5,7 @@ import networkx as nx
 from ware_ops_algos.algorithms import BatchObject, PickPosition, WarehouseOrder
 from ware_ops_algos.domain_models import (
     LayoutData, LayoutNetwork, LayoutParameters, LayoutType, Location,
+    generate_parallel_aisles,
 )
 
 START = (1, -1)
@@ -18,22 +19,18 @@ class Warehouse:
     """
 
     def __init__(self, n_aisles, n_locations, dist_aisle=1, dist_pick_locations=1, start_aisle=1):
-        rear = n_locations + 1
         start = (start_aisle, -1)
-        graph = nx.Graph()
-        graph.add_edge(start, (start_aisle, 0), weight=1)
-        for aisle in range(1, n_aisles + 1):
-            for y in range(rear):
-                graph.add_edge((aisle, y), (aisle, y + 1),
-                               weight=1 if y in (0, n_locations) else dist_pick_locations)
-            if aisle < n_aisles:
-                for y in (0, rear):
-                    graph.add_edge((aisle, y), (aisle + 1, y), weight=dist_aisle)
-        self.layout = LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, start, start), LayoutParameters(
+        parameters = LayoutParameters(
             n_aisles=n_aisles, n_pick_locations=n_locations, dist_aisle=dist_aisle,
-            dist_pick_locations=dist_pick_locations, dist_bottom_to_pick_location=1,
-            dist_top_to_pick_location=1, min_aisle_position=0, max_aisle_position=rear))
-        self.locations = [(a, y) for a in range(1, n_aisles + 1) for y in range(1, rear)]
+            dist_pick_locations=dist_pick_locations, dist_bottom_to_pick_location=1, dist_top_to_pick_location=1)
+        # The order of the nodes decides how distances are rounded. The recorded results depend on it.
+        graph = nx.Graph()
+        graph.add_nodes_from([start, (start_aisle, 0)])
+        graph.add_nodes_from((a, y) for a in range(1, n_aisles + 1) for y in range(n_locations + 2))
+        graph.add_edges_from(generate_parallel_aisles(parameters).edges(data=True))
+        graph.add_edge(start, (start_aisle, 0), weight=1)
+        self.layout = LayoutData(LayoutType.CONVENTIONAL, LayoutNetwork(graph, start, start), parameters)
+        self.locations = [(a, y) for a in range(1, n_aisles + 1) for y in range(1, n_locations + 1)]
         self.arguments = self.layout.router_arguments()
         self.aisles = {name: value for name, value in self.layout.router_arguments(aisles=True).items()
                        if name not in self.arguments}

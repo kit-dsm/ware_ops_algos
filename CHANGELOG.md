@@ -38,10 +38,17 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `LayoutNetwork` gets only the graph, the start and the end. It calculates `distance_matrix`,
   `predecessor_matrix`, `node_list`, `closest_node_to_start`, `closest_node_to_end`, `dist_start` and `dist_end`.
   Distances that the data states are kept. The direction of a directed graph is respected.
-- `LayoutNetwork.from_parameters` creates one block of parallel aisles.
+- `generate_parallel_aisles(parameters)` returns the graph of one or several blocks, and
+  `generate_from_arcs(vertices, arcs)` the graph of a data file. The depot is connected with `graph.add_edge`.
+  Two blocks share one cross aisle. The distances at the front and at the rear of the aisles can differ.
 - `LayoutParameters` describes only the aisles. It now has `min_aisle_position` and `max_aisle_position`. A value
-  that the data does not state is `None`.
-- `LayoutData` always has a `layout_network`, and `graph_data` is optional.
+  that the data does not state is `None`. The positions of the cross aisles are calculated if they are not
+  stated.
+- `LayoutData` always has a `layout_network`. A conventional layout needs its parameters, and an unconventional
+  one has none.
+- `LayoutData` checks a conventional layout: every aisle reaches the front and rear cross aisle, adjacent aisles
+  are connected there, no way between them is shorter, and the stated distances are those of the graph.
+- Drawings use the coordinates of a node if it has no attribute `pos`.
 - `LayoutData.router_arguments()` returns what a router needs from the layout.
 - Routers that need parallel aisles raise an error if the layout does not state them.
 
@@ -63,6 +70,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `start_location`, `end_location`, `start_connection_point`, `end_connection_point`, `dist_start`, `dist_end`,
   `dist_change_aisle`, `dist_cross_aisle` and `depot_location` of `LayoutParameters`, and `shortest_paths` of
   `LayoutNetwork`.
+- `ShelfStorageGraphGenerator`, `MultiBlockShelfStorageGraphGenerator`, `ExplicitGraphGenerator`,
+  `GraphGeneratorBase`, `GraphParameters` and `GraphExplicitRepresentation`.
+- `distance_matrix_generator`, `distance_matrix_generator_scipy`, `distance_matrix_generator_from_shortest_paths`,
+  `tour_matrix_generator` and `predecessor_matrix_generator`. `LayoutNetwork` calculates these values.
+- The module `algorithms.routing.routing_and_batching`, which nothing used.
 - `CombinedRoutingSolution`, `Route.service_time` and `AlgorithmSolution.provenance`.
 
 ## 0.4.0 (2026-12-29)

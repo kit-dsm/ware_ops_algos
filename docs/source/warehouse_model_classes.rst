@@ -15,6 +15,10 @@ Layout
 .. autoclass:: ware_ops_algos.domain_models.layout.models.LayoutNetwork
    :no-members:
 
+.. autofunction:: ware_ops_algos.domain_models.layout.graph_generators.generate_parallel_aisles
+
+.. autofunction:: ware_ops_algos.domain_models.layout.graph_generators.generate_from_arcs
+
 Storage
 -------
 

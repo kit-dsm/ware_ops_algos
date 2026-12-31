@@ -1,6 +1,7 @@
 """Draws the example of the warehouse model page. All values come from examples/pick_two_orders.py."""
 
 import explicit_layout
+import layouts
 import networkx as nx
 from drawings import FONT, GRAY, GREEN, NAVY, PANEL, PICK, figure, panel, text
 
@@ -151,10 +152,10 @@ def _graph(title, layout, columns, rows, width, notes):
     lines = [f'<rect x="3" y="3" width="{width - 6}" height="{height - 6}" rx="22" fill="{PANEL}" '
              f'stroke="{GREEN}" stroke-width="2" stroke-dasharray="13 6"/>',
              text(width / 2, 29, title, "middle", 16, True)]
-    network, parameters = layout.layout_network, layout.graph_data
-    cross = (parameters.min_aisle_position, parameters.max_aisle_position)
+    network = layout.layout_network
+    cross = {a[1] for a, b in network.graph.edges if a[1] == b[1]}
     for a, b in network.graph.edges:
-        (ax, ay), (bx, by), on_cross = at(a), at(b), a[1] == b[1] in cross
+        (ax, ay), (bx, by), on_cross = at(a), at(b), a[1] == b[1]
         lines.append(f'<path d="M{ax} {ay}L{bx} {by}" stroke="{NAVY if on_cross else GRAY}" '
                      f'stroke-width="{3 if on_cross else 1.5}"/>')
     ends = (network.start_node, network.end_node)
@@ -243,4 +244,20 @@ def explicit(_):
     return _graph("Layout from nodes and arcs", layout, columns, rows, right + 130, notes)
 
 
-DRAWINGS = {"chain": chain, "layout": layout, "nodes": nodes, "explicit": explicit, "storage": storage, "orders": orders, "tour": tour}
+def blocks(_):
+    """The layout of two_blocks() in examples/layouts.py."""
+    layout = layouts.two_blocks()
+    network, parameters = layout.layout_network, layout.graph_data
+    height = parameters.n_pick_locations + 1
+    columns = {a: 190 + 110 * (a - 1) for a in range(1, parameters.n_aisles + 1)}
+    rows = {y: 76 + 44 * (parameters.max_aisle_position - y) for y in range(-1, parameters.max_aisle_position + 1)}
+    left, right = columns[1] - 24, columns[parameters.n_aisles] + 28
+    names = ["front cross aisle", *["shared cross aisle"] * (parameters.n_blocks - 1), "rear cross aisle"]
+    notes = [_label(right, rows[i * height] - 2, name, f"y = {i * height}") for i, name in enumerate(names)]
+    notes += [_label(left, (rows[i * height] + rows[(i + 1) * height]) / 2, f"block {i + 1}",
+                     f"{parameters.n_pick_locations} locations per aisle", "end") for i in range(parameters.n_blocks)]
+    notes.append(_label(left, rows[-1] - 2, "start_node, end_node", f"node {network.start_node}", "end"))
+    return _graph("Two blocks", layout, columns, rows, right + 160, notes)
+
+
+DRAWINGS = {"chain": chain, "layout": layout, "nodes": nodes, "blocks": blocks, "explicit": explicit, "storage": storage, "orders": orders, "tour": tour}

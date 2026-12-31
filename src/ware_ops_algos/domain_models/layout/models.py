@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
 from enum import Enum
+from itertools import pairwise
 from math import isclose
 from typing import Any, Hashable, Optional
 
@@ -11,7 +12,6 @@ import pandas as pd
 from scipy.sparse.csgraph import floyd_warshall
 
 from ware_ops_algos.domain_models import BaseDomainObject
-from ware_ops_algos.domain_models.layout.graph_generators import ShelfStorageGraphGenerator
 
 
 class LayoutType(str, Enum):
@@ -24,19 +24,24 @@ class LayoutParameters:
     """Dimensions and distances of parallel aisles. A value that the data does not state is `None`.
 
     Ratliff/Rosenthal calculates the tour length from these parameters, also for scattered storage. All
-    other algorithms that need distances use `LayoutNetwork`. For one block, it can be created with
-    `LayoutNetwork.from_parameters`.
+    other algorithms that need distances use `LayoutNetwork`. Its graph can be created with
+    `generate_parallel_aisles`.
 
     Attributes:
         n_aisles: Number of aisles.
         n_pick_locations: Number of storage locations per aisle in each block.
-        n_blocks: Number of blocks, arranged one behind the other. Some algorithms require one block.
-        dist_bottom_to_pick_location: Distance from the front cross aisle to the first storage location.
-        dist_top_to_pick_location: Distance from the last storage location to the rear cross aisle.
+        n_blocks: Number of blocks, arranged one behind the other. Two adjacent blocks share one cross aisle.
+            Some algorithms require one block.
+        dist_bottom_to_pick_location: Distance from the front cross aisle of a block to its first storage
+            location.
+        dist_top_to_pick_location: Distance from the last storage location of a block to its rear cross
+            aisle.
         dist_pick_locations: Distance between adjacent storage locations of an aisle.
         dist_aisle: Distance between adjacent aisles.
-        min_aisle_position: Value of `y` at the front cross aisle.
-        max_aisle_position: Value of `y` at the rear cross aisle.
+        min_aisle_position: Value of `y` at the front cross aisle of the first block. If it is not stated, it
+            is 0.
+        max_aisle_position: Value of `y` at the rear cross aisle of the last block. If it is not stated, it is
+            `n_blocks * (n_pick_locations + 1)`.
     """
     n_aisles: int
     n_pick_locations: Optional[int] = None
@@ -47,6 +52,12 @@ class LayoutParameters:
     dist_aisle: Optional[float] = None
     min_aisle_position: Optional[int | float] = None
     max_aisle_position: Optional[int | float] = None
+
+    def __post_init__(self):
+        if self.min_aisle_position is None:
+            self.min_aisle_position = 0
+        if self.max_aisle_position is None and self.n_pick_locations is not None:
+            self.max_aisle_position = self.n_blocks * (self.n_pick_locations + 1)
 
     def require(self, *names: str) -> None:
         """Raise an error that names the values that are missing."""
@@ -90,35 +101,6 @@ class LayoutNetwork:
             directed=self.graph.is_directed(), return_predecessors=True)
         if self.distance_matrix is None:
             self.distance_matrix = pd.DataFrame(distances, index=nodes, columns=nodes)
-
-    @classmethod
-    def from_parameters(cls, parameters: LayoutParameters, start_node: tuple, end_node: tuple,
-                        closest_node_to_start: tuple, closest_node_to_end: tuple,
-                        dist_start: float, dist_end: float) -> LayoutNetwork:
-        """Create one block of parallel aisles.
-
-        Storage location `y` of aisle `a` is node `(a, y)`. The cross aisles are at 0 and at
-        `n_pick_locations + 1`. The start and the end are connected to a node of a cross aisle.
-        """
-        parameters.require("n_pick_locations", "dist_aisle", "dist_pick_locations",
-                           "dist_bottom_to_pick_location", "dist_top_to_pick_location")
-        if parameters.n_blocks != 1:
-            raise ValueError(f"the layout has {parameters.n_blocks} blocks, but only one block can be created. "
-                             f"Use MultiBlockShelfStorageGraphGenerator for the graph")
-        if parameters.dist_bottom_to_pick_location != parameters.dist_top_to_pick_location:
-            raise ValueError("the distances at the front and at the rear of the aisles differ")
-        cross_aisles = (0, parameters.n_pick_locations + 1)
-        stated = (parameters.min_aisle_position, parameters.max_aisle_position)
-        if any(value not in (None, position) for value, position in zip(stated, cross_aisles)):
-            raise ValueError(f"the cross aisles are at {cross_aisles}, but the parameters state {stated}")
-        generator = ShelfStorageGraphGenerator(
-            n_aisles=parameters.n_aisles, n_pick_locations=parameters.n_pick_locations,
-            dist_aisle=parameters.dist_aisle, dist_pick_locations=parameters.dist_pick_locations,
-            dist_aisle_location=parameters.dist_bottom_to_pick_location,
-            dist_start=dist_start, dist_end=dist_end, start_location=start_node, end_location=end_node,
-            start_connection_point=closest_node_to_start, end_connection_point=closest_node_to_end)
-        generator.populate_graph()
-        return cls(generator.G, start_node, end_node)
 
     @property
     def node_list(self) -> list:
@@ -168,7 +150,7 @@ class LayoutNetwork:
 
 @dataclass
 class LayoutData(BaseDomainObject):
-    """Layout of a warehouse.
+    """Layout of a warehouse. It is checked when it is created, and an error names the problem.
 
     Attributes:
         tpe: `CONVENTIONAL` for parallel aisles and `UNCONVENTIONAL` for all other layouts. Most routers
@@ -179,6 +161,100 @@ class LayoutData(BaseDomainObject):
     tpe: LayoutType
     layout_network: LayoutNetwork
     graph_data: Optional[LayoutParameters] = None
+
+    def __post_init__(self):
+        if self.tpe == LayoutType.CONVENTIONAL:
+            if self.graph_data is None:
+                raise ValueError("a conventional layout needs its parameters")
+            self._check_aisles()
+        elif self.graph_data is not None:
+            raise ValueError("an unconventional layout has no parameters, because they describe parallel aisles")
+
+    def _check_aisles(self) -> None:
+        """The graph has parallel aisles, and the stated distances are those of the graph."""
+        network, parameters = self.layout_network, self.graph_data
+        graph, depots = network.graph, (network.start_node, network.end_node)
+        parameters.require("max_aisle_position")
+        front, rear = parameters.min_aisle_position, parameters.max_aisle_position
+
+        positions = {}  # of the nodes of each aisle
+        for node in graph:
+            if not (isinstance(node, tuple) and len(node) == 2):
+                if node in depots:
+                    continue
+                raise ValueError(f"node {node!r} is not a pair of the aisle and the position")
+            if node not in depots:
+                positions.setdefault(node[0], []).append(node[1])
+        aisles = sorted(positions)
+        for aisle in aisles:
+            for name, y in (("front", front), ("rear", rear)):
+                if (aisle, y) not in graph:
+                    raise ValueError(f"aisle {aisle} has no node ({aisle}, {y}) on the {name} cross aisle")
+
+        for name, y in (("front", front), ("rear", rear)):
+            nodes = [(aisle, y) for aisle in aisles]
+            self._check_cross_aisle(name, nodes)
+            self._check_cross_aisle(name, nodes[::-1])
+
+        for aisle in aisles:
+            stops = {front, rear, *positions[aisle], *(node[1] for node in depots if node in graph and node[0] == aisle)}
+            stops = sorted(y for y in stops if front <= y <= rear)
+            crossings = {y for y in stops if y in (front, rear) or self._is_crossing((aisle, y), len(aisles))}
+            for a, b in pairwise(stops):
+                if a in crossings and b in crossings:
+                    continue  # no storage location between them
+                name = ("dist_bottom_to_pick_location" if a in crossings else
+                        "dist_top_to_pick_location" if b in crossings else "dist_pick_locations")
+                if getattr(parameters, name) is None:
+                    continue
+                edges = [edge for edge in (((aisle, a), (aisle, b)), ((aisle, b), (aisle, a))) if graph.has_edge(*edge)]
+                if not edges:
+                    raise ValueError(f"aisle {aisle} has no edge between {(aisle, a)} and {(aisle, b)}")
+                for source, target in edges:
+                    self._compare(name, graph.edges[source, target]["weight"], source, target)
+
+    def _check_cross_aisle(self, name: str, nodes: list[tuple]) -> None:
+        """Adjacent aisles are connected, and the cross aisle is the shortest path between all aisles."""
+        network, y = self.layout_network, nodes[0][1]
+        cross_aisle = network.graph.subgraph(
+            node for node in network.graph if isinstance(node, tuple) and node[1] == y)
+        position = [0]  # along the cross aisle
+        for a, b in pairwise(nodes):
+            if not nx.has_path(cross_aisle, a, b):
+                raise ValueError(f"aisles {a[0]} and {b[0]} are not connected on the {name} cross aisle")
+            distance = nx.shortest_path_length(cross_aisle, a, b, weight="weight")
+            self._compare("dist_aisle", distance, a, b)
+            position.append(position[-1] + distance)
+
+        distances = network.distance_matrix.loc[nodes, nodes].to_numpy()
+        shorter = distances < np.subtract.outer(position, position).T - 1e-6
+        for i, j in np.argwhere(np.triu(shorter)):
+            a, b, distance = nodes[i], nodes[j], distances[i, j]
+            text = (f"the way from {a} to {b} is {position[j] - position[i]:g} on the {name} cross aisle, "
+                    f"but the graph has a way of {distance:g}")
+            for depot_name, depot in (("start", network.start_node), ("end", network.end_node)):
+                to_depot = network.distance_matrix.at[a, depot]
+                if isclose(to_depot + network.distance_matrix.at[depot, b], distance, abs_tol=1e-6):
+                    text += (f" through the {depot_name}. Use a directed graph with one-way edges from the "
+                             f"start to the aisles and from the aisles to the end")
+                    break
+            raise ValueError(text)
+
+    def _is_crossing(self, node: tuple, n_aisles: int) -> bool:
+        """Whether a node lies on a cross aisle between two blocks."""
+        parameters = self.graph_data
+        if n_aisles > 1:
+            depots = (self.layout_network.start_node, self.layout_network.end_node)
+            return any(other not in depots and other[0] != node[0] for other in self.layout_network.graph[node])
+        if parameters.n_blocks == 1 or parameters.n_pick_locations is None:
+            return False
+        return (node[1] - parameters.min_aisle_position) % (parameters.n_pick_locations + 1) == 0
+
+    def _compare(self, name: str, distance: float, source: tuple, target: tuple) -> None:
+        stated = getattr(self.graph_data, name)
+        if stated is not None and not isclose(stated, distance, abs_tol=1e-9):
+            raise ValueError(f"the parameters state {name}={stated:g}, but the graph has {distance:g} "
+                             f"from {source} to {target}")
 
     def router_arguments(self, aisles: bool = False) -> dict[str, Any]:
         """The values of the layout that a router needs.
