@@ -26,8 +26,8 @@ from matplotlib import pyplot as plt
 import gurobipy as gp
 
 from ware_ops_algos.algorithms.algorithm_interfaces import Algorithm, RoutingSolution, Route, PickPosition, RouteNode, NodeType, \
-    CombinedRoutingSolution, BatchObject, WarehouseOrder
-from ware_ops_algos.domain_models import OrderPosition, Article, StorageLocations
+    BatchObject, WarehouseOrder
+from ware_ops_algos.domain_models import Order, OrderPosition, Article, StorageLocations
 from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import (
     equivalence_classes,
     cross_aisle_mapping,
@@ -50,7 +50,7 @@ def check_solved(mdl: gp.Model, time_limit: float | None) -> bool:
     raise RuntimeError(f"no solution found, Gurobi stopped with status {mdl.status}")
 
 
-class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolution], ABC):
+class Routing(Algorithm[BatchObject, RoutingSolution], ABC):
     def __init__(self,
                  start_node: tuple[int, int],
                  end_node: tuple[int, int],
@@ -85,22 +85,43 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
         self.gen_item_sequence = gen_item_sequence
         self.gen_tour = gen_tour
         # self.algo_name = None
-        self.item_sequence = []
-        self.route = []
-        self.annotated_route: list[RouteNode] = []
+        self.nodes: list[RouteNode] = []
         self.distance = 0
 
         self.current_order: Optional[list[PickPosition]] = None
 
         self.execution_time = None
 
-    def solve(self, input_data):
+    def solve(self, batch: BatchObject) -> RoutingSolution:
+        """Determine the tour for one batch."""
+        solution = self._solve_tour(batch.pick_positions)
+        solution.route.batch = batch
+        return solution
+
+    def solve_batches(self, batches: list[BatchObject]) -> RoutingSolution:
+        """Determine one tour for each batch, one after the other."""
+        return self._join([self.solve(batch) for batch in batches])
+
+    def _solve_tour(self, input_data) -> RoutingSolution:
         self.reset_parameters()
-        return super().solve(input_data)
+        solution = super().solve(input_data)
+        solution.execution_times = [solution.execution_time]
+        return solution
+
+    def _join(self, solutions: list[RoutingSolution]) -> RoutingSolution:
+        """Put the tours that are calculated one after the other into one solution."""
+        times = [solution.execution_time for solution in solutions]
+        return RoutingSolution(
+            algo_name=self.algo_name,
+            execution_time=sum(times),
+            time_limit_reached=any(solution.time_limit_reached for solution in solutions),
+            routes=[solution.route for solution in solutions],
+            execution_times=times,
+        )
 
     @abstractmethod
-    def _run(self, input_data: list[PickPosition]) -> RoutingSolution | CombinedRoutingSolution:
-        """Concrete routing algorithms implement this and return a Route result."""
+    def _run(self, input_data: list[PickPosition]) -> RoutingSolution:
+        """Concrete routing algorithms implement this and return the tour without its batch."""
         ...
 
     def _get_distance(self, source, target) -> float:
@@ -109,9 +130,7 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
 
     def reset_parameters(self):
         self.distance = 0
-        self.route = []
-        self.item_sequence = []
-        self.annotated_route = []
+        self.nodes = []
 
     def _get_aisle_entry_points(self) -> dict:
         """Find the entry point (min y) for each aisle."""
@@ -139,13 +158,9 @@ class Routing(Algorithm[list[PickPosition] | list[OrderPosition], RoutingSolutio
         path_indices.append(source_idx)
         path_indices.reverse()
 
-        # Convert back to node names
-        path = [self.idx_to_node[idx] for idx in path_indices]
-        self.route.extend(path if with_last_element else path[:-1])
-
         path_nodes = [RouteNode(self.idx_to_node[idx], NodeType.ROUTE)
                       for idx in path_indices]
-        self.annotated_route.extend(path_nodes if with_last_element else path_nodes[:-1])
+        self.nodes.extend(path_nodes if with_last_element else path_nodes[:-1])
 
 
 class HeuristicRouting(Routing, ABC):
@@ -200,8 +215,6 @@ class HeuristicRouting(Routing, ABC):
     def _walk_to_target(self, source: tuple, target: tuple, target_is_pick_node: bool = False, target_is_end_node: bool = False) -> tuple:
         if self.gen_tour:
             self._get_route_for_tour(source, target, target_is_end_node)
-            # if target_is_pick_node:
-            #     self.annotated_route.append(RouteNode(target, NodeType.PICK))
         # self.distance += self.distance_matrix.at[source, target]
         self.distance += self._get_distance(source, target)
         if target_is_pick_node:
@@ -209,8 +222,7 @@ class HeuristicRouting(Routing, ABC):
             for pos in self.current_order:
                 if pos.pick_node == target:
                     if self.gen_item_sequence:
-                        self.item_sequence.append(target)
-                        self.annotated_route.append(RouteNode(target, NodeType.PICK))
+                        self.nodes.append(RouteNode(target, NodeType.PICK))
                 else:
                     remaining.append(pos)
             self.current_order = remaining
@@ -237,8 +249,7 @@ class HeuristicRouting(Routing, ABC):
 
             # Bypass predecessor matrix - direct edge only
             if self.gen_tour:
-                self.route.append(current_source)
-                self.annotated_route.append(RouteNode(current_source, NodeType.ROUTE))
+                self.nodes.append(RouteNode(current_source, NodeType.ROUTE))
             # self.distance += self.distance_matrix.at[current_source, target]
             self.distance += self._get_distance(current_source, target)
             current_source = target
@@ -294,23 +305,6 @@ class SShapeRouting(HeuristicRouting):
         super().__init__(start_node, end_node, closest_node_to_start, min_aisle_position, max_aisle_position,
                          distance_matrix, predecessor_matrix, fixed_depot, **kwargs)
 
-    def _process_aisle(self, current_source: tuple, aisle_to_visit: int, walking_up: bool = None) -> tuple:
-        if current_source[0] == aisle_to_visit:
-            target_y_values = self._get_sorted_y_values_for_current_aisle(current_source, walking_up)
-            current_source = self._walk_to_target_and_pick(current_source, target_y_values, walking_up)
-        else:
-            # Stay on the same cross-aisle (same y), just change x
-            target = (aisle_to_visit, current_source[1])
-
-            # Bypass predecessor matrix - direct edge only
-            if self.gen_tour:
-                self.route.append(current_source)
-            # self.distance += self.distance_matrix.at[current_source, target]
-            self.distance += self._get_distance(current_source, target)
-            current_source = target
-
-        return current_source
-
     def _run(self, pick_list: list[PickPosition]) -> RoutingSolution:
         self.pick_list = list(pick_list)
         self.current_order = list(pick_list)
@@ -326,12 +320,7 @@ class SShapeRouting(HeuristicRouting):
             current_source = self._process_aisle(current_source, aisle_min, walking_up)
 
         self._go_to_end_node(current_source)
-        route = Route(route=self.route,
-                      item_sequence=self.item_sequence,
-                      distance=self.distance,
-                      annotated_route=self.annotated_route
-                      )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, nodes=self.nodes)])
 
 
 class ReturnRouting(HeuristicRouting):
@@ -372,14 +361,7 @@ class ReturnRouting(HeuristicRouting):
 
         self._go_to_end_node(current_source)
 
-        route = Route(route=self.route,
-                      item_sequence=self.item_sequence,
-                      distance=self.distance,
-                      annotated_route=self.annotated_route
-                      # pick_positions=self.pick_list,
-                      # order_numbers=list({pp.order_number for pp in self.pick_list})
-                      )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, nodes=self.nodes)])
 
 
 class MidpointRouting(HeuristicRouting):
@@ -456,12 +438,7 @@ class MidpointRouting(HeuristicRouting):
 
         # Walk to the end node after completing all orders
         self._go_to_end_node(current_source)
-        route = Route(route=self.route,
-                      item_sequence=self.item_sequence,
-                      distance=self.distance,
-                      annotated_route=self.annotated_route
-                      )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, nodes=self.nodes)])
 
     @staticmethod
     def split_orders_by_pickzone(resolved_positions, mid_point: float) -> tuple[list[PickPosition], list[PickPosition]]:
@@ -639,12 +616,7 @@ class LargestGapRouting(HeuristicRouting):
 
         # walk to the end node
         self._go_to_end_node(current_source)
-        route = Route(route=self.route,
-                      item_sequence=self.item_sequence,
-                      distance=self.distance,
-                      annotated_route=self.annotated_route
-                      )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, nodes=self.nodes)])
 
     def _get_largest_gap_pos_inside_aisle(self, aisle: int, y_values: list) -> int:
         """
@@ -702,13 +674,7 @@ class NearestNeighbourhoodRouting(HeuristicRouting):
 
         # walk to the end node
         self._go_to_end_node(current_source)
-        route = Route(
-                      route=self.route,
-                      distance=self.distance,
-                      annotated_route=self.annotated_route,
-                      item_sequence=self.item_sequence
-                      )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, nodes=self.nodes)])
 
     # def _get_next_nearest_node_by_dijkstra(self, current_source: tuple) -> tuple:
     #     """
@@ -844,12 +810,7 @@ class UShapeRouting(HeuristicRouting):
 
             return RoutingSolution(
                 algo_name=self.algo_name,
-                route=Route(
-                    route=self.route,
-                    item_sequence=self.item_sequence,
-                    distance=self.distance,
-                    annotated_route=self.annotated_route,
-                ),
+                routes=[Route(distance=self.distance, nodes=self.nodes)],
             )
 
         rails_with_picks = {
@@ -894,12 +855,7 @@ class UShapeRouting(HeuristicRouting):
 
         return RoutingSolution(
             algo_name=self.algo_name,
-            route=Route(
-                route=self.route,
-                item_sequence=self.item_sequence,
-                distance=self.distance,
-                annotated_route=self.annotated_route,
-            ),
+            routes=[Route(distance=self.distance, nodes=self.nodes)],
         )
 
 
@@ -936,12 +892,7 @@ class PickListRouting(HeuristicRouting):
 
         # Return to end node
         self._go_to_end_node(current_source)
-        route = Route(route=self.route,
-                      item_sequence=self.item_sequence,
-                      distance=self.distance,
-                      annotated_route=self.annotated_route
-                      )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, nodes=self.nodes)])
 
 
 class ExactRouting(Routing, ABC):
@@ -1016,13 +967,8 @@ class ExactTSPRouting(ExactRouting):
         self.mdl.optimize()
         time_limit_reached = check_solved(self.mdl, self.time_limit)
         self.distance = self.mdl.objVal
-        self.construct_route_and_item_sequence()
-        route = Route(route=self.route,
-                      annotated_route=self.annotated_route,
-                      item_sequence=self.item_sequence,
-                      distance=self.distance,
-                      )
-        return RoutingSolution(algo_name=self.algo_name, route=route,
+        self._construct_nodes()
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, nodes=self.nodes)],
                                time_limit_reached=time_limit_reached)
 
     def _add_constraint_each_node_is_visited_exactly_once(self):
@@ -1042,7 +988,7 @@ class ExactTSPRouting(ExactRouting):
                 if i != j:
                     self.mdl.addConstr(self.T[i] + 1 <= self.T[j] + self.big_m * (1 - self.x[i, j]), name=f"constr5_{i}_{j}")
 
-    def construct_route_and_item_sequence(self):
+    def _construct_nodes(self):
         """Generates the route for the exact routing algorithm from solution variables."""
 
         if self.gen_item_sequence or self.gen_tour:
@@ -1053,9 +999,7 @@ class ExactTSPRouting(ExactRouting):
                     if self.gen_tour:
                         self._get_route_for_tour(self.start_node, self.pick_nodes[i])
                     if self.gen_item_sequence:
-                        # self.annotated_route.pop()
-                        self.annotated_route.append(RouteNode(self.pick_nodes[i], NodeType.PICK))
-                        self.item_sequence.append(self.pick_nodes[i])
+                        self.nodes.append(RouteNode(self.pick_nodes[i], NodeType.PICK))
                     current_node = i
                     break
 
@@ -1069,9 +1013,7 @@ class ExactTSPRouting(ExactRouting):
                         if self.gen_tour:
                             self._get_route_for_tour(self.pick_nodes[current_node], self.pick_nodes[j])
                         if self.gen_item_sequence:
-                            # self.annotated_route.pop()
-                            self.item_sequence.append(self.pick_nodes[j])
-                            self.annotated_route.append(RouteNode(self.pick_nodes[j], NodeType.PICK))
+                            self.nodes.append(RouteNode(self.pick_nodes[j], NodeType.PICK))
                         visited.add(current_node)
                         current_node = j
                         found = True
@@ -1086,9 +1028,6 @@ class ExactTSPRouting(ExactRouting):
                         self._get_route_for_tour(self.pick_nodes[current_node], self.end_node, with_last_element=True)
                     break
 
-            pick_positions = {n.position for n in self.annotated_route if n.node_type == NodeType.PICK}
-            self.annotated_route = [n for n in self.annotated_route if
-                                    n.node_type == NodeType.PICK or n.position not in pick_positions]
 
 class ExactTSPRoutingDistance(ExactTSPRouting):
     """Minimizes the distance of the tour. The default time limit is 300 seconds."""
@@ -1262,12 +1201,7 @@ class RatliffRosenthalRouting(Routing):
         if self.gen_tour:
             self._reconstruct_route()
 
-        route = Route(route=self.route,
-                      item_sequence=self.item_sequence,
-                      distance=self.distance,
-                      annotated_route=self.annotated_route if self.gen_tour else None,
-                      )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, nodes=self.nodes)])
 
     def _reconstruct_route(self) -> None:
         """Expand an Euler tour of the DP edges into executable network nodes."""
@@ -1279,16 +1213,15 @@ class RatliffRosenthalRouting(Routing):
         remaining = defaultdict(list)
         for position in self.pick_list:
             remaining[position.pick_node].append(position)
-        annotated = []
-        for node in self.annotated_route:
-            annotated.append(node)
+        nodes = []
+        for node in self.nodes:
+            nodes.append(node)
             for _ in remaining.pop(node.position, []):
-                annotated.append(RouteNode(node.position, NodeType.PICK))
                 if self.gen_item_sequence:
-                    self.item_sequence.append(node.position)
+                    nodes.append(RouteNode(node.position, NodeType.PICK))
         if remaining:
             raise ValueError(f"RR route did not visit pick nodes: {list(remaining)}")
-        self.annotated_route = annotated
+        self.nodes = nodes
 
     def build_state_space(self):
         start_node = (1, ("0", "0", "0C"), "-")
@@ -1601,7 +1534,8 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
     The input consists of order positions instead of picks. The assumptions of `RatliffRosenthalRouting`
     about the warehouse, the start and the end point apply. There is no time limit, and an error is raised
     if Gurobi does not find an optimal solution. The result contains the distance and the selected storage
-    locations, but no path. Its orders have no dates, because order positions have none.
+    locations, but no path. `solve_orders` determines one tour for each order. `solve` determines one tour for
+    all given order positions, and its orders have no dates, because order positions have none.
 
     Heßler and Irnich (2024).
     """
@@ -1617,6 +1551,33 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
         self.aisle_content: dict[int, list[dict]] = defaultdict(list)
         self.total_warehouse_supply: dict[int, int] = defaultdict(int)
         self.aisle_total_supply: dict[int, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+
+    def solve(self, positions: list[OrderPosition]) -> RoutingSolution:
+        """Select the storage locations and determine one tour for all order positions."""
+        return self._solve_tour(positions)
+
+    def solve_orders(self, orders: list[Order]) -> RoutingSolution:
+        """Select the storage locations and determine one tour for each order, one after the other.
+
+        Every order takes its items from a copy of the stock, so that the next ones can use only what is left.
+        The stock of `storage_locations` does not change.
+        """
+        storage = self.storage_locations
+        self.storage_locations = storage.copy(
+            position.article_id for order in orders for position in order.order_positions)
+        solutions = []
+        try:
+            for number, order in enumerate(orders):
+                solution = self.solve(order.order_positions)
+                picks = solution.route.batch.pick_positions
+                self.storage_locations.take(picks)
+                solution.route.batch = BatchObject(number, [WarehouseOrder(
+                    order_id=order.order_id, due_date=order.due_date, order_date=order.order_date,
+                    pick_positions=tuple(picks))])
+                solutions.append(solution)
+        finally:
+            self.storage_locations = storage
+        return self._join(solutions)
 
     def _run(self, input_data: list[OrderPosition]):
         """Solve the SPRP-SS.
@@ -1648,13 +1609,8 @@ class RatliffRosenthalScatteredRouting(RatliffRosenthalRouting):
         self.distance = sum(d["weight"] for _, _, _, d in route_edges)
         self.T = self._construct_scattered_tour(route_edges)
 
-        route = Route(
-            route=[],
-            item_sequence=[],
-            distance=self.distance,
-            batch=BatchObject(batch_id=0, orders=self._pick_orders(input_data, route_edges)),
-        )
-        return RoutingSolution(algo_name=self.algo_name, route=route)
+        batch = BatchObject(batch_id=0, orders=self._pick_orders(input_data, route_edges))
+        return RoutingSolution(algo_name=self.algo_name, routes=[Route(distance=self.distance, batch=batch)])
 
     def _pick_orders(self, positions: list[OrderPosition], route_edges: list[tuple]) -> list[WarehouseOrder]:
         """Take the articles from the locations that the tour passes, largest stock first."""

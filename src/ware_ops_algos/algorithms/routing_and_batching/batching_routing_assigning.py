@@ -7,7 +7,7 @@ from gurobipy import *
 import gurobipy as gp
 
 from ware_ops_algos.algorithms.algorithm_interfaces import (
-    BatchObject, CombinedRoutingSolution, Route, WarehouseOrder,
+    BatchObject, NodeType, Route, RouteNode, RoutingSolution, WarehouseOrder,
 )
 # from ware_ops_algos.algorithms.batching.batching_utils import build_pick_lists
 from ware_ops_algos.domain_models import PickCart
@@ -48,8 +48,6 @@ class RoutingBatchingAssigning(Routing, ABC):
         )
 
         self.pick_cart = pick_cart
-        self.item_sequence = []
-        self.route = []
         self.distance_per_batch = None # Placeholder for distances
         self.solution = None
 
@@ -86,10 +84,9 @@ class RoutingBatchingAssigning(Routing, ABC):
         self.time_limit = time_limit
 
 
-    def construct_route_and_sequence(self, b):
-        """Generates the route and/or item sequence from solution variables."""
-        self.route = []
-        self.item_sequence = []
+    def _construct_nodes(self, b):
+        """Generates the nodes of the tour from solution variables."""
+        self.nodes = []
 
         if not (self.gen_tour or self.gen_item_sequence):
             return
@@ -102,7 +99,7 @@ class RoutingBatchingAssigning(Routing, ABC):
                 if self.gen_tour:
                     self._get_route_for_tour(self.start_node, self.list_item_pick_locations[i])
                 if self.gen_item_sequence:
-                    self.item_sequence.append(self.list_item_pick_locations[i])
+                    self.nodes.append(RouteNode(self.list_item_pick_locations[i], NodeType.PICK))
                 current_index = i
                 break  # Nur ein Startpunkt
 
@@ -122,7 +119,7 @@ class RoutingBatchingAssigning(Routing, ABC):
                         self._get_route_for_tour(self.list_item_pick_locations[current_index],
                                                  self.list_item_pick_locations[j])
                     if self.gen_item_sequence:
-                        self.item_sequence.append(self.list_item_pick_locations[j])
+                        self.nodes.append(RouteNode(self.list_item_pick_locations[j], NodeType.PICK))
                     visited.add(j)
                     current_index = j
                     found = True
@@ -177,12 +174,18 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
 
         self.orders: list[WarehouseOrder] | None = None
 
+    def solve(self, orders: list[WarehouseOrder]) -> RoutingSolution:
+        """Assign the orders to batches and determine the tours of all batches together."""
+        solution = self._solve_tour(orders)
+        solution.execution_times = []
+        return solution
+
     def _callback(self, model, where):
         if where == GRB.Callback.MIPSOL:
             objective = model.cbGet(GRB.Callback.MIPSOL_OBJ)
             self._record_objective(objective)
 
-    def _run(self, orders: list[WarehouseOrder] = None) -> CombinedRoutingSolution:
+    def _run(self, orders: list[WarehouseOrder] = None) -> RoutingSolution:
         pick_list = []
         self.orders = orders
         for order in orders:
@@ -388,7 +391,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
                     name=f"sym_batch_{b}",
                 )
 
-    def _extract_solution(self, execution_time: float) -> CombinedRoutingSolution:
+    def _extract_solution(self, execution_time: float) -> RoutingSolution:
         routes: list[Route] = []
 
         orders_by_id = {o.order_id: o for o in self.orders}
@@ -397,7 +400,7 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
         # Collect batches
         for b in self.set_batch_numbers:
             if self.a[b].X > 0.5:
-                self.construct_route_and_sequence(b)
+                self._construct_nodes(b)
 
                 batch_order_ids = [
                     o for o in self.set_order_numbers
@@ -411,15 +414,14 @@ class ExactCombinedBatchingRouting(RoutingBatchingAssigning):
                 batch = BatchObject(batch_id=b, orders=batch_orders)
                 routes.append(
                     Route(
-                        route=list(self.route),
                         distance=batch_distance,
-                        annotated_route=self.annotated_route,
-                        batch=batch
+                        nodes=self.nodes,
+                        batch=batch,
                     )
                 )
 
-        return CombinedRoutingSolution(algo_name=self.algo_name, routes=routes,
-                                       time_limit_reached=time_limit_reached)
+        return RoutingSolution(algo_name=self.algo_name, routes=routes,
+                               time_limit_reached=time_limit_reached)
 
     def _compute_batch_distance(self, b: int) -> float:
         """Compute total travel distance for a single batch from solution values."""

@@ -183,8 +183,8 @@ only if they limit the capacity of the cart.
 
    batch 0: orders [7, 8]
 
-Routing determines the path of the tour. The available methods are described in :doc:`routing`. Since the
-router receives only the pick list, the batch is added to the route afterwards.
+Routing determines the path of the tour. The available methods are described in :doc:`routing`. The
+result contains one route for each batch.
 
 .. literalinclude:: ../../examples/pick_two_orders.py
    :start-after: # [routing]
@@ -225,6 +225,8 @@ Checking a solution
      - The picks of all orders together do not exceed the stock of any storage location.
    * - Cart
      - The items of each tour fit on the cart.
+   * - Batches
+     - Each batch has its own ``batch_id``.
    * - Route
      - The path leads from the start to the end and visits every pick, and its length equals the distance.
    * - Schedule

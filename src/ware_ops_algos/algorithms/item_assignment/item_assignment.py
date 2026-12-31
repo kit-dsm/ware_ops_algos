@@ -6,7 +6,7 @@ from typing import Type, Callable
 import numpy as np
 import pandas as pd
 
-from ware_ops_algos.algorithms import Algorithm, ItemAssignmentSolution, PickPosition, WarehouseOrder, Routing
+from ware_ops_algos.algorithms import Algorithm, BatchObject, ItemAssignmentSolution, PickPosition, WarehouseOrder, Routing
 from ware_ops_algos.domain_models import Order, StorageLocations, Stock
 # from ware_ops_algos.utils.visualization import plot_route, plot_route_with_directions
 
@@ -310,7 +310,8 @@ class SinglePositionItemAssignment(PriorityItemAssignment):
         if not pick_positions:
             return float('inf')
         router = self.routing_class(**self.routing_class_kwargs)
-        return router.solve(pick_positions).route.distance
+        order = WarehouseOrder(pick_positions[0].order_number, pick_positions=tuple(pick_positions))
+        return router.solve(BatchObject(batch_id=0, orders=[order])).route.distance
 
 
 class MinMaxItemAssignment(PriorityItemAssignment):

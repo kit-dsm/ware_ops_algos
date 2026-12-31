@@ -147,18 +147,7 @@ class SavingsBatching(Batching, ABC):
         """Compute route distance for a list of orders, with caching."""
         key = tuple(sorted(o.order_id for o in orders))
         if key not in self._route_cache:
-            # router = self.routing_class(
-            #     **self.routing_class_kwargs
-            # )
-            batches = [BatchObject(batch_id=0, orders=orders)]
-            pick_lists = []
-            for batch in batches:
-                pick_list = []
-                for order in batch.orders:
-                    for pos in order.pick_positions:
-                        pick_list.append(pos)
-                pick_lists.append(pick_list)
-            routing_sol = self._router.solve(pick_lists[0])
+            routing_sol = self._router.solve(BatchObject(batch_id=0, orders=orders))
             self._route_cache[key] = routing_sol.route.distance
         return self._route_cache[key]
 

@@ -48,10 +48,10 @@ def test_ratliff_rosenthal_tour_is_as_long_as_the_distance(seed):
     warehouse, nodes = _instance(seed)
     route = warehouse.route(RatliffRosenthalRouting, nodes, gen_tour=True, gen_item_sequence=True,
                             **warehouse.aisles)
-    assert route.route[0] == route.route[-1] == START
-    assert sum(map(warehouse.distance, route.route, route.route[1:])) == pytest.approx(route.distance)
-    assert set(nodes) <= set(route.route)
-    assert sorted(route.item_sequence) == sorted(nodes)
+    assert route.path[0] == route.path[-1] == START
+    assert sum(map(warehouse.distance, route.path, route.path[1:])) == pytest.approx(route.distance)
+    assert set(nodes) <= set(route.path)
+    assert sorted(route.pick_nodes) == sorted(nodes)
 
 
 def test_ratliff_rosenthal_uses_the_distance_between_locations():
@@ -74,7 +74,7 @@ def test_return_routing_does_not_walk_back_and_forth_in_the_last_aisle():
     nodes = [(2, 5), (4, 3), (6, 4), (6, 9)]
     route = Warehouse(6, 16).route(ReturnRouting, nodes, gen_item_sequence=True)
     assert route.distance == 46
-    assert route.item_sequence == nodes
+    assert route.pick_nodes == nodes
 
 
 @pytest.mark.parametrize("seed", range(60))
@@ -117,8 +117,8 @@ def test_midpoint_routing_picks_up_to_the_middle_from_the_front(n_locations, y):
 def test_midpoint_routing_turns_around_if_nothing_is_picked_in_the_rear_half(warehouse, nodes, distance):
     route = warehouse.route(MidpointRouting, nodes, gen_tour=True, gen_item_sequence=True)
     assert route.distance == distance
-    assert max(y for _, y in route.route) == max(y for _, y in nodes)
-    assert set(route.item_sequence) == set(nodes)
+    assert max(y for _, y in route.path) == max(y for _, y in nodes)
+    assert set(route.pick_nodes) == set(nodes)
 
 
 def test_largest_gap_compares_distances_and_not_positions():
@@ -160,14 +160,14 @@ def test_one_aisle_with_picks_is_left_where_it_was_entered(router, start_aisle):
     warehouse = Warehouse(4, 10, start_aisle=start_aisle)
     route = warehouse.route(router, [(3, 2), (3, 9)], gen_tour=True)
     assert route.distance == 2 * (1 + abs(3 - start_aisle) + 9)
-    assert max(y for _, y in route.route) == 9
+    assert max(y for _, y in route.path) == 9
 
 
 def test_largest_gap_turns_around_if_nothing_is_picked_in_the_rear_half():
     # The pick at 3 of 5 is exactly in the middle.
     route = Warehouse(4, 5).route(LargestGapRouting, [(1, 2), (2, 3), (4, 2)], gen_tour=True)
     assert route.distance == 2 * (1 + 3) + 2 * (2 + 3 + 2)
-    assert max(y for _, y in route.route) == 3
+    assert max(y for _, y in route.path) == 3
 
 
 @pytest.mark.parametrize(("router", "distance"), [
@@ -179,5 +179,5 @@ def test_largest_gap_turns_around_if_nothing_is_picked_in_the_rear_half():
 def test_start_point_not_at_the_first_aisle(router, distance):
     warehouse = Warehouse(4, 10, start_aisle=3)
     route = warehouse.route(router, [(1, 9), (2, 2), (4, 9)], gen_tour=True)
-    assert route.route[0] == route.route[-1] == (3, -1)
+    assert route.path[0] == route.path[-1] == (3, -1)
     assert route.distance == distance

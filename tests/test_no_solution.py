@@ -7,7 +7,7 @@ from gurobipy import GRB
 from test_router_distances import Warehouse
 
 from ware_ops_algos.algorithms import (
-    ExactCombinedBatchingRouting, ExactTSPRoutingDistance, PickPosition, WarehouseOrder,
+    BatchObject, ExactCombinedBatchingRouting, ExactTSPRoutingDistance, PickPosition, WarehouseOrder,
 )
 from ware_ops_algos.algorithms.routing.routing import check_solved
 from ware_ops_algos.domain_models import DimensionType, Location, PickCart
@@ -18,17 +18,15 @@ NODES = [(1, 1), (2, 3), (3, 2), (1, 4), (3, 4), (2, 1)]
 def _solve(router, nodes=NODES, capacity=4, **arguments):
     """Every order has two pieces at two locations."""
     picks = [PickPosition(i // 2, i, Location(node), 1) for i, node in enumerate(nodes)]
+    orders = [WarehouseOrder(i, pick_positions=tuple(picks[2 * i:2 * i + 2])) for i in range(len(picks) // 2)]
     if router is ExactCombinedBatchingRouting:
-        orders = [WarehouseOrder(i, pick_positions=tuple(picks[2 * i:2 * i + 2]))
-                  for i in range(len(picks) // 2)]
-        picks = orders
         arguments["pick_cart"] = PickCart([DimensionType.ITEMS], [capacity])
     warehouse = Warehouse(3, 4).arguments
     warehouse.update(gen_tour=False, gen_item_sequence=True, **arguments)
     if router is not ExactTSPRoutingDistance:
         for name in ("closest_node_to_start", "min_aisle_position", "max_aisle_position"):
             warehouse.pop(name)
-    return router(**warehouse).solve(picks)
+    return router(**warehouse).solve(orders if router is ExactCombinedBatchingRouting else BatchObject(0, orders))
 
 
 def test_no_tour_exists():

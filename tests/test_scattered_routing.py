@@ -7,8 +7,8 @@ from example_warehouse import START, Warehouse
 from test_solution_check import _domain
 
 from ware_ops_algos.algorithms import (
-    MinMinItemAssignment, RatliffRosenthalRouting, RatliffRosenthalScatteredRouting, SPTScheduling,
-    check_solution,
+    BatchObject, MinMinItemAssignment, RatliffRosenthalRouting, RatliffRosenthalScatteredRouting,
+    SPTScheduling, WarehouseOrder, check_solution,
 )
 from ware_ops_algos.algorithms.scheduling.scheduling import build_jobs
 from ware_ops_algos.domain_models import (
@@ -34,18 +34,18 @@ def _instance(seed):
 def test_scattered_routing_saves_a_batch_that_can_be_scheduled(seed):
     warehouse, domain = _instance(seed)
     stock = domain.storage.copy()
-    router = RatliffRosenthalScatteredRouting(stock, **warehouse.arguments, **warehouse.aisles)
-    routes = []
-    for order in domain.orders.orders:
+    router = RatliffRosenthalScatteredRouting(domain.storage, **warehouse.arguments, **warehouse.aisles)
+    routes = router.solve_orders(domain.orders.orders).routes
+    assert domain.storage.stock == stock.stock
+    for order, route in zip(domain.orders.orders, routes, strict=True):
         minmin = MinMinItemAssignment(stock, warehouse.arguments["distance_matrix"], START).solve(
             [order]).resolved_orders[0].pick_positions
-        route = router.solve(order.order_positions).route
         picks = route.batch.pick_positions
         stock.take(picks)
-        routes.append(route)
         # The distance is the shortest tour through the chosen locations and not above that of MinMin.
         chosen, other = (
-            RatliffRosenthalRouting(**warehouse.arguments, **warehouse.aisles).solve(p).route.distance
+            RatliffRosenthalRouting(**warehouse.arguments, **warehouse.aisles).solve(
+                BatchObject(0, [WarehouseOrder(1, pick_positions=tuple(p))])).route.distance
             for p in (picks, minmin))
         assert route.distance == pytest.approx(chosen)
         assert route.distance <= other + 1e-6

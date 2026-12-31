@@ -100,7 +100,7 @@ def tour(example):
                  f'stroke-width="1.5"/>' + text(round(x + width / 2, 1), 162, f"{time:g} s", "middle", 12)
                  + text(round(x + width / 2, 1), 181, name, "middle", 12))
         x += width
-    return _warehouse(example, "Tour", side, route=route.route)
+    return _warehouse(example, "Tour", side, route=route.path)
 
 
 def chain(example):

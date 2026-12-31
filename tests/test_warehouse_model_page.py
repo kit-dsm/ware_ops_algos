@@ -8,13 +8,13 @@ import pick_two_orders
 import pytest
 import warehouse_drawings
 from drawings import PICK, steps
-from example_warehouse import example
+from example_warehouse import batch_at, example
 
 from ware_ops_algos.algorithms import (
-    LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting, PickPosition, ReturnRouting,
+    LargestGapRouting, MidpointRouting, NearestNeighbourhoodRouting, ReturnRouting,
     SShapeRouting,
 )
-from ware_ops_algos.domain_models import Location
+
 
 PAGE = Path(__file__).parents[1] / "docs/source/warehouse_model.rst"
 
@@ -48,7 +48,7 @@ def test_the_example_uses_the_warehouse_of_the_routing_page(two_orders):
 
 def test_the_drawn_tour_is_as_long_as_the_distance_and_passes_every_pick(two_orders):
     route = two_orders["route"]
-    line = steps(route.route)
+    line = steps(route.path)
     assert len(line) - 1 == route.distance
     assert {pick.pick_node for pick in route.batch.pick_positions} <= set(line)
 
@@ -68,7 +68,7 @@ def test_goods_have_the_same_color_in_all_drawings(two_orders):
 def test_the_heuristics_accept_the_layout_from_nodes_and_arcs(router):
     network = explicit_layout.explicit_layout().layout_network
     nodes = network.node_list
-    picks = [PickPosition(1, 1, Location(node), 1) for node in [(1, 2), (2, 1), (3, 2)]]
+    batch = batch_at([(1, 2), (2, 1), (3, 2)])
     route = router(
         start_node=network.start_node, end_node=network.end_node,
         closest_node_to_start=network.closest_node_to_start,
@@ -76,8 +76,8 @@ def test_the_heuristics_accept_the_layout_from_nodes_and_arcs(router):
         distance_matrix=network.distance_matrix, predecessor_matrix=network.predecessor_matrix,
         node_to_idx={node: i for i, node in enumerate(nodes)}, idx_to_node=dict(enumerate(nodes)),
         gen_tour=True, gen_item_sequence=True,
-    ).solve(picks).route
-    assert (route.route[0], route.route[-1]) == (network.start_node, network.end_node)
-    assert {pick.pick_node for pick in picks} <= set(route.route)
+    ).solve(batch).route
+    assert (route.path[0], route.path[-1]) == (network.start_node, network.end_node)
+    assert {pick.pick_node for pick in batch.pick_positions} <= set(route.path)
     distances = network.distance_matrix  # the route can omit nodes on a cross aisle
-    assert sum(distances.at[a, b] for a, b in zip(route.route, route.route[1:])) == route.distance
+    assert sum(distances.at[a, b] for a, b in zip(route.path, route.path[1:])) == route.distance

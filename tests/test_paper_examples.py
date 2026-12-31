@@ -10,10 +10,9 @@ from itertools import pairwise
 from typing import Any
 
 import pytest
-from example_warehouse import Warehouse
+from example_warehouse import Warehouse, batch_at
 
-from ware_ops_algos.algorithms import PickPosition, RatliffRosenthalRouting
-from ware_ops_algos.domain_models import Location
+from ware_ops_algos.algorithms import RatliffRosenthalRouting
 from ware_ops_algos.algorithms.routing.dynamic_programming_helpers import aisle_mapping
 
 
@@ -28,7 +27,7 @@ class Example:
 def _actions(warehouse, nodes):
     """What Ratliff/Rosenthal does in every aisle and on the way to the next one."""
     router = RatliffRosenthalRouting(**warehouse.arguments, **warehouse.aisles)
-    router.solve([PickPosition(1, i, Location(node), 1) for i, node in enumerate(nodes, 1)])
+    router.solve(batch_at(nodes))
     actions = [router.state_graph.edges[edge]["action"] for edge in pairwise(router.path)]
     return [aisle_mapping[action] if action in aisle_mapping else "{}{}".format(*action) for action in actions]
 

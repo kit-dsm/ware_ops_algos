@@ -1,7 +1,7 @@
 """A router that is used again gives the same result as a new one."""
 
 import pytest
-from test_router_distances import Warehouse
+from example_warehouse import Warehouse, batch_at
 
 from ware_ops_algos.algorithms import (
     ExactCombinedBatchingRouting, ExactTSPRoutingDistance, LargestGapRouting, MidpointRouting,
@@ -16,16 +16,16 @@ TOURS = [[(1, 1), (2, 3), (3, 2)], [(1, 4), (3, 4)], [(2, 1), (3, 3), (2, 4)]]
 
 
 def _solve_three_tours(router, warehouse, **arguments):
-    tours = [[PickPosition(1, i, Location(node), 1) for i, node in enumerate(nodes)] for nodes in TOURS]
+    tours = [batch_at(nodes) for nodes in TOURS]
 
-    def solve(solver, picks):
-        route = solver.solve(picks).route
-        return route.distance, route.route, route.item_sequence
+    def solve(solver, batch):
+        route = solver.solve(batch).route
+        return route.distance, route.nodes
 
     arguments = {**warehouse.arguments, "gen_tour": True, "gen_item_sequence": True, **arguments}
     reused = router(**arguments)
-    results = [solve(reused, picks) for picks in tours]
-    assert results == [solve(router(**arguments), picks) for picks in tours]
+    results = [solve(reused, batch) for batch in tours]
+    assert results == [solve(router(**arguments), batch) for batch in tours]
 
 
 @pytest.mark.parametrize("router", [

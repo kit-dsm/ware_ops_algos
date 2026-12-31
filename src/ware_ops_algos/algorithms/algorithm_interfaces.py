@@ -3,8 +3,8 @@ from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from itertools import count
-from typing import Generic, TypeVar, Optional, Any, NamedTuple, Deque
+from itertools import groupby
+from typing import Generic, TypeVar, Optional, NamedTuple, Deque
 import time
 import logging
 
@@ -18,7 +18,6 @@ class AlgorithmSolution:
     algo_name: str = ""
     execution_time: float = 0.0
     objective_trajectory: list[tuple[float, float]] = field(default_factory=list)
-    provenance: dict[str, Any] = field(default_factory=dict)
     time_limit_reached: bool = False  # a better solution may exist
 
 
@@ -68,7 +67,7 @@ class BatchObject:
     """Orders that are picked in one tour.
 
     Attributes:
-        batch_id: Identifier of the batch.
+        batch_id: Identifier of the batch. It has to be unique within a solution.
         orders: Orders of the batch.
     """
     batch_id: int
@@ -100,54 +99,44 @@ class NodeType(Enum):
 
 
 class RouteNode(NamedTuple):
+    """A node of a tour. `ROUTE` marks a node on the path, and `PICK` marks one pick at this node."""
     position: tuple[int, int]
     node_type: NodeType
+
 
 @dataclass
 class Route:
     """Tour of a picker.
 
-    A router that receives only a pick list does not know the batch. In this case, `batch` has to be set
-    before scheduling.
-
     Attributes:
         distance: Length of the tour from start to end, in the unit of the layout.
-        route: Nodes of the path including start and end, available with `gen_tour`. Nodes on a cross aisle
-            can be omitted.
-        item_sequence: Nodes of the picks in the order in which they are visited, available with
-            `gen_item_sequence`. Two picks at the same node result in two entries.
+        nodes: Nodes of the tour in the order in which they are visited. Every node is marked as a part of the
+            path or as a pick. The path is available with `gen_tour` and the picks with `gen_item_sequence`.
+            Nodes on a cross aisle can be omitted.
         batch: Batch that is picked in the tour.
-        annotated_route: Nodes of the path, each marked as a pick or as a part of the path.
     """
     distance: float
-    route: Optional[list[tuple[float, float]]] = None
-    item_sequence: Optional[list] = None
+    nodes: list[RouteNode] = field(default_factory=list)
     batch: Optional[BatchObject] = None
-    annotated_route: Optional[list[RouteNode]] = None
-    service_time: Optional[float] = None
 
     @property
-    def has_sequence(self) -> bool:
-        return self.annotated_route is not None
+    def path(self) -> list[tuple[int, int]]:
+        """Nodes of the path including start and end. Empty if the router did not calculate the path."""
+        if all(node.node_type == NodeType.PICK for node in self.nodes):
+            return []
+        return [position for position, _ in groupby(node.position for node in self.nodes)]
 
     @property
-    def node_sequence(self) -> list[tuple[int, int]]:
-        if self.annotated_route is None:
-            raise ValueError("Route was not constructed with sequence information.")
-        return [n.position for n in self.annotated_route]
-
-    # @property
-    # def item_sequence(self) -> list[tuple[int, int]]:
-    #     if self.annotated_route is None:
-    #         raise ValueError("Route was not constructed with sequence information.")
-    #     return [n.position for n in self.annotated_route if n.node_type == NodeType.PICK]
+    def pick_nodes(self) -> list[tuple[int, int]]:
+        """Nodes of the picks in the order in which they are visited. Two picks at the same node result in
+        two entries. Empty if the router did not calculate the sequence.
+        """
+        return [node.position for node in self.nodes if node.node_type == NodeType.PICK]
 
     @property
     def n_picks(self) -> int:
-        """The picks of the tour. Some routers return only the distance and no sequence."""
-        if self.item_sequence:
-            return len(self.item_sequence)
-        return len(self.batch.pick_positions) if self.batch else 0
+        """Number of picks of the batch."""
+        return len(self.batch.pick_positions)
 
     @property
     def earliest_due_date(self) -> float:
@@ -243,12 +232,22 @@ class BatchingSolution(AlgorithmSolution):
 
 @dataclass
 class RoutingSolution(AlgorithmSolution):
-    route: Route = field(default_factory=Route)
+    """The tours for one or several batches.
 
-
-@dataclass
-class CombinedRoutingSolution(AlgorithmSolution):
+    Attributes:
+        routes: One tour for each batch.
+        execution_times: Calculation time of each tour. Empty if the tours are calculated together.
+            `execution_time` is the time for all tours.
+    """
     routes: list[Route] = field(default_factory=list)
+    execution_times: list[float] = field(default_factory=list)
+
+    @property
+    def route(self) -> Route:
+        """The only tour. It is an error if there is not exactly one."""
+        if len(self.routes) != 1:
+            raise ValueError(f"the solution has {len(self.routes)} tours, use 'routes'")
+        return self.routes[0]
 
 
 @dataclass
