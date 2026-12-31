@@ -26,9 +26,20 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `build_jobs(routes)` does not need the pickers any more. `ScheduledJob.processing_time` replaces
   `Job.processing_time`.
 - A missing `speed`, `time_per_pick` or `tour_setup_time` is an error that names the value.
+- Routers get a batch and return it in the route: `router.solve(batch)` replaces
+  `router.solve(batch.pick_positions)`. `solve_batches(batches)` determines the tours of several batches.
+- `Route.nodes` replaces the lists `route`, `item_sequence` and `annotated_route`. `Route.path` is the path and
+  `Route.pick_nodes` are the picks in the order in which they are visited.
+- Every router returns a `RoutingSolution` with one route per batch in `routes` and the time of each tour in
+  `execution_times`. `route` returns the only route and is an error if there are several.
+- `RatliffRosenthalScatteredRouting.solve_orders(orders)` determines one tour for each order. It takes the
+  items from a copy of the stock and keeps `order_id` and the dates.
+- `check_solution` raises an error if several batches have the same `batch_id`.
 
 ### Corrected
 
+- The nodes of `ExactCombinedBatchingRouting` contain only the tour of the batch and its picks. Before,
+  `annotated_route` contained the tours of the previous batches as well and no picks.
 - SPT, LPT, MS, MDD and EDD with SPT sort the tours by the times of the picker who is free. Before, they
   used the times of the first picker. Results change only if the pickers are different.
 
@@ -37,6 +48,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `CobotPicker` and `ManualPicker`, and `tpe`, `capacity`, `available`, `occupied` and `current_location` of
   `Resource`. The state of a run belongs to the simulation.
 - `StorageLocation`, `StorageSlot`, `Position` and `StorageLocations.location_article_mapping`.
+- `CombinedRoutingSolution`, `Route.service_time` and `AlgorithmSolution.provenance`.
 
 ## 0.4.0 (2026-12-29)
 

@@ -30,7 +30,9 @@ def check_solution(domain: BaseWarehouseDomain, routes: list[Route],
         raise ValueError("a tour has no batch")
     pickers = {picker.resource_id: picker for picker in domain.resources.resources}
     articles = {article.article_id: article for article in domain.articles.articles}
-    errors = list(_goods(domain, routes))
+    errors = [f"{number} tours have the batch_id {batch_id}"
+              for batch_id, number in Counter(route.batch.batch_id for route in routes).items() if number > 1]
+    errors += _goods(domain, routes)
     for number, route in enumerate(routes):
         errors += [f"tour {number}: {error}" for error in _route(domain.layout.layout_network, route)]
     if jobs is None:
@@ -85,7 +87,7 @@ def _route(network: LayoutNetwork, route: Route) -> Iterator[str]:
     def length(walk: list) -> float:
         return sum(distances[index[a], index[b]] for a, b in pairwise(walk))
 
-    known = [walk for walk in (route.route, route.item_sequence) if walk]
+    known = [walk for walk in (route.path, route.pick_nodes) if walk]
     unknown = {tuple(node) for walk in (stops, *known) for node in walk} - set(index)
     if unknown:
         yield f"{sorted(unknown)} are not in the layout"
@@ -94,14 +96,14 @@ def _route(network: LayoutNetwork, route: Route) -> Iterator[str]:
         if stops - set(walk):
             yield f"{sorted(stops - set(walk))} are not visited"
     tolerance = TOLERANCE * max(1, abs(route.distance))
-    if route.route:
-        if (route.route[0], route.route[-1]) != (network.start_node, network.end_node):
+    if route.path:
+        if (route.path[0], route.path[-1]) != (network.start_node, network.end_node):
             yield "the route does not lead from the start to the end"
-        way = length(route.route)
+        way = length(route.path)
         if not abs(route.distance - way) <= tolerance:
             yield f"distance {route.distance:g}, but the route is {way:g} long"
     # Without a sequence only the way to every single location is certain.
-    order = [route.item_sequence] if route.item_sequence else [[stop] for stop in stops]
+    order = [route.pick_nodes] if route.pick_nodes else [[stop] for stop in stops]
     least = max((length([network.start_node, *part, network.end_node]) for part in order), default=0)
     if not route.distance >= least - tolerance:
         yield f"distance {route.distance:g}, but the stops need {least:g}"

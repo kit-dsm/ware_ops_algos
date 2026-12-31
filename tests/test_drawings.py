@@ -10,7 +10,7 @@ from example_warehouse import PICKS
 @pytest.mark.parametrize("name", make_drawings.ROUTERS)
 def test_the_drawn_tour_is_as_long_as_the_distance_and_passes_every_pick(name):
     picks, route = make_drawings.tour(name)
-    line = steps(route.route)
+    line = steps(route.path)
     assert len(line) - 1 == route.distance  # all steps have length 1
     assert set(picks) <= set(line)
     assert name == "u_shape" or picks == PICKS

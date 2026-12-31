@@ -45,7 +45,7 @@ def tour(name):
 
 
 def draw(title, colors, route, u_shape=False):
-    return panel(title, f"{route.distance:g}", AISLES, LOCATIONS, colors, route.route, u_shape)
+    return panel(title, f"{route.distance:g}", AISLES, LOCATIONS, colors, route.path, u_shape)
 
 
 def routing(name):

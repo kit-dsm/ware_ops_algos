@@ -3,8 +3,7 @@ import networkx as nx
 import pandas as pd
 from scipy.sparse.csgraph import shortest_path
 
-from ware_ops_algos.algorithms import RatliffRosenthalRouting, GreedyItemAssignment
-from ware_ops_algos.algorithms.algorithm_interfaces import NodeType
+from ware_ops_algos.algorithms import BatchObject, RatliffRosenthalRouting, GreedyItemAssignment
 from ware_ops_algos.domain_models import (
     Location, Stock, StorageLocations, StorageType,
     OrderPosition, Order, OrdersDomain, OrderType,
@@ -49,23 +48,22 @@ RR_KWARGS = dict(
 
 
 @pytest.fixture
-def pick_list():
+def batch():
     storage = StorageLocations(StorageType.DEDICATED, STOCK)
     order = Order(order_id=1, order_positions=ORDER_POSITIONS)
     orders = OrdersDomain(OrderType.STANDARD, orders=[order])
     ia_sol = GreedyItemAssignment(storage).solve(orders.orders)
-    pl = [pos for order in ia_sol.resolved_orders for pos in order.pick_positions]
-    return pl
+    return BatchObject(0, ia_sol.resolved_orders)
 
 
-def test_rr_returns_solution(pick_list):
+def test_rr_returns_solution(batch):
     router = RatliffRosenthalRouting(**RR_KWARGS)
-    sol = router.solve(pick_list)
+    sol = router.solve(batch)
     assert sol is not None
     assert sol.route.distance > 0
 
 
-def test_rr_reconstructed_tour_has_the_same_distance_and_all_picks(pick_list):
+def test_rr_reconstructed_tour_has_the_same_distance_and_all_picks(batch):
     """The DP objective must be executable as a route through every picked node."""
     graph = ShelfStorageGraphGenerator(
         n_aisles=6, n_pick_locations=15, dist_aisle=2, dist_pick_locations=1,
@@ -88,15 +86,12 @@ def test_rr_reconstructed_tour_has_the_same_distance_and_all_picks(pick_list):
            "idx_to_node": dict(enumerate(nodes)),
            "gen_tour": True, "gen_item_sequence": True},
     )
-    route = router.solve(pick_list).route
-    positions = [node.position for node in route.annotated_route]
-    picks = [node.position for node in route.annotated_route
-             if node.node_type == NodeType.PICK]
+    route = router.solve(batch).route
+    positions = [node.position for node in route.nodes]
 
     assert positions[0] == (0, -1)
     assert positions[-1] == (0, -2)
-    assert sorted(picks) == sorted(position.pick_node for position in pick_list)
-    assert len(route.item_sequence) == len(pick_list)
+    assert sorted(route.pick_nodes) == sorted(position.pick_node for position in batch.pick_positions)
     assert all(a == b or graph.G.has_edge(a, b) for a, b in zip(positions, positions[1:]))
     assert sum(matrix.at[a, b] for a, b in zip(positions, positions[1:])) == pytest.approx(
         route.distance)

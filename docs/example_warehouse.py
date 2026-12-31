@@ -4,7 +4,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from ware_ops_algos.algorithms import PickPosition
+from ware_ops_algos.algorithms import BatchObject, PickPosition, WarehouseOrder
 from ware_ops_algos.domain_models import Location
 
 START = (1, -1)
@@ -57,9 +57,14 @@ class Warehouse:
         return values[index[a], index[b]]
 
     def route(self, router, nodes, **arguments):
-        picks = [PickPosition(order_number=1, article_id=i, location=Location(node), amount=1)
-                 for i, node in enumerate(nodes)]
-        return router(**self.arguments, **arguments).solve(picks).route
+        return router(**self.arguments, **arguments).solve(batch_at(nodes)).route
+
+
+def batch_at(nodes):
+    """A batch with one order that has one pick at each node."""
+    picks = tuple(PickPosition(order_number=1, article_id=i, location=Location(node), amount=1)
+                  for i, node in enumerate(nodes))
+    return BatchObject(batch_id=0, orders=[WarehouseOrder(1, pick_positions=picks)])
 
 
 def example():

@@ -1,9 +1,9 @@
 Routing
 =======
 
-A router determines the tour of the picker for a given pick list. The result contains the distance of the
-tour. With ``gen_tour`` and ``gen_item_sequence``, it also contains the path and the sequence of the
-picks.
+A router determines the tour of the picker for a given batch. The result contains the distance of the tour.
+With ``gen_tour`` and ``gen_item_sequence``, it also contains the nodes of the path and the picks in the
+order in which they are visited. ``solve_batches`` determines one tour for each of several batches.
 
 .. include:: _generated/routing_table.rst
 

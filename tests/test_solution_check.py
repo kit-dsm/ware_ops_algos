@@ -13,8 +13,8 @@ from ware_ops_algos.algorithms import (
     EDDThenSPTScheduling, ERDScheduling, FifoBatching, FIFOScheduling, GreedyItemAssignment,
     LargestGapRouting, LocalSearchBatching, LPTScheduling, MDDScheduling, MidpointRouting,
     MinDistanceSimilarity, MinMaxItemAssignment, MinMinItemAssignment, MSScheduling,
-    NearestNeighborItemAssignment, NearestNeighbourhoodRouting, OrderNrFifoBatching,
-    RandomBatching, RatliffRosenthalRouting, ReturnRouting, SeedBatching,
+    NearestNeighborItemAssignment, NearestNeighbourhoodRouting, NodeType, OrderNrFifoBatching,
+    RandomBatching, RatliffRosenthalRouting, ReturnRouting, RouteNode, SeedBatching,
     SinglePositionItemAssignment, SPTScheduling, SShapeRouting, check_solution,
 )
 from ware_ops_algos.algorithms.batching.moves import ShiftNeighborhood, SwapNeighborhood
@@ -96,14 +96,11 @@ def _routes(warehouse, domain, assignment, batching, router, full_route):
         LocalSearchBatching: dict(**inner, start_batching_class=FifoBatching, time_limit=5,
                                   neighborhood_classes=[SwapNeighborhood, ShiftNeighborhood]),
     }.get(batching, {})
-    routes = []
-    for batch in batching(cart, domain.articles, **options).solve(orders).batches:
-        # Ratliff/Rosenthal routing returns only the distance.
-        options = (warehouse.aisles if router is RatliffRosenthalRouting else
-                   dict(gen_tour=full_route, gen_item_sequence=full_route))
-        route = router(**warehouse.arguments, **options).solve(batch.pick_positions).route
-        routes.append(replace(route, batch=batch))
-    return routes
+    batches = batching(cart, domain.articles, **options).solve(orders).batches
+    # Ratliff/Rosenthal routing returns only the distance.
+    options = (warehouse.aisles if router is RatliffRosenthalRouting else
+               dict(gen_tour=full_route, gen_item_sequence=full_route))
+    return router(**warehouse.arguments, **options).solve_batches(batches).routes
 
 
 @pytest.mark.parametrize(("assignment", "batching"), product(ASSIGNMENTS, BATCHINGS))
@@ -133,6 +130,10 @@ def _small():
     routes = _routes(warehouse, domain, GreedyItemAssignment, OrderNrFifoBatching, SShapeRouting, True)
     jobs = FIFOScheduling(domain.resources).solve(build_jobs(routes)).jobs
     return domain, routes, jobs
+
+
+def _nodes(path=(), picks=()):
+    return [RouteNode(node, NodeType.ROUTE) for node in path] + [RouteNode(node, NodeType.PICK) for node in picks]
 
 
 def _change_picks(route, change):
@@ -206,10 +207,10 @@ def test_boxes_for_one_order_are_counted():
 
 @pytest.mark.parametrize(("change", "message"), [
     (dict(distance=20), "distance 20, but the route is 18 long"),
-    (dict(distance=11, route=None), "distance 11, but the stops need 12"),
-    (dict(distance=7, route=None, item_sequence=None), "distance 7, but the stops need 8"),
-    (dict(route=None, item_sequence=[(1, 2)]), r"\[\(3, 1\)\] are not visited"),
-    (dict(route=[START, (1, 0), START], item_sequence=None), "are not visited"),
+    (dict(distance=11, nodes=_nodes(picks=[(1, 2), (3, 1)])), "distance 11, but the stops need 12"),
+    (dict(distance=7, nodes=[]), "distance 7, but the stops need 8"),
+    (dict(nodes=_nodes(picks=[(1, 2)])), r"\[\(3, 1\)\] are not visited"),
+    (dict(nodes=_nodes(path=[START, (1, 0), START])), "are not visited"),
     (dict(batch=None), "no batch"),
 ])
 def test_wrong_routes_are_found(change, message):

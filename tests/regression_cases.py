@@ -6,7 +6,7 @@ result belongs to the algorithm in its line or to one of the algorithms in BASE.
 
 import random
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 
 import pandas as pd
@@ -217,7 +217,7 @@ def _solve(case, chain):
         ALGORITHMS[step][algorithm](case) for step, algorithm in chain.items())
     orders = assignment.solve(case.domain.orders.orders).resolved_orders
     batches = batching.solve(orders).batches
-    routes = [replace(router.solve(batch.pick_positions).route, batch=batch) for batch in batches]
+    routes = router.solve_batches(batches).routes
     jobs = scheduler.solve(build_jobs(routes)).jobs
     values = {"distance": sum(route.distance for route in routes), "tours": len(routes),
               "picks": sum(route.n_picks for route in routes), "end": max(job.end_time for job in jobs),

@@ -91,13 +91,12 @@ def main() -> dict:
         node_to_idx={node: i for i, node in enumerate(nodes)}, idx_to_node=dict(enumerate(nodes)),
         gen_tour=True, gen_item_sequence=True,
     )
-    batch = batches[0]
-    route = router.solve(batch.pick_positions).route
-    route.batch = batch
+    solution = router.solve_batches(batches)
+    route = solution.route  # the only one, because both orders are in one batch
 
-    print(f"{route.distance:g} m, picks at {route.item_sequence}")
+    print(f"{route.distance:g} m, picks at {route.pick_nodes}")
     # [scheduling]
-    jobs = build_jobs([route])
+    jobs = build_jobs(solution.routes)
     schedule = EDDScheduling(resources).solve(jobs).jobs
 
     for entry in schedule:
@@ -107,9 +106,9 @@ def main() -> dict:
     domain = BaseWarehouseDomain(
         problem_class="OBSRP", objective="Distance", layout=layout, articles=articles,
         orders=OrdersDomain(OrderType.GENERAL_DEMAND, orders), resources=resources, storage=storage)
-    check_solution(domain, [route], schedule)
+    check_solution(domain, solution.routes, schedule)
     # [error]
-    without_order_8 = replace(batch, orders=[order for order in batch.orders if order.order_id != 8])
+    without_order_8 = replace(route.batch, orders=[order for order in route.batch.orders if order.order_id != 8])
     try:
         check_solution(domain, [replace(route, batch=without_order_8)])
     except ValueError as error:
