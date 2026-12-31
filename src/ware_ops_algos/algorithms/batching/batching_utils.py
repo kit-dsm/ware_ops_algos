@@ -12,7 +12,7 @@ class CapacityChecker:
 
         # Only load article dimensions if needed (non-ITEMS/ORDERLINES dimensions)
         if any(dim not in [DimensionType.ITEMS, DimensionType.ORDERLINES]
-               for dim in pick_cart.dimensions):
+               for dim in pick_cart.dimensions_type):
             self.article_dimensions = self._load_article_dimensions(articles)
         else:
             self.article_dimensions = None
@@ -30,7 +30,7 @@ class CapacityChecker:
         for article in article_domain.articles:
             dims = []
 
-            for dim_type in self.pick_cart.dimensions:
+            for dim_type in self.pick_cart.dimensions_type:
                 if dim_type in [DimensionType.ITEMS, DimensionType.ORDERLINES, DimensionType.ORDERS]:
                     # Skip - we don't need article data for ITEMS or ORDERLINES
                     continue
@@ -112,7 +112,7 @@ class CapacityChecker:
             return self._order_consumption_cache[order.order_id]
         consumption = [0.0] * self.pick_cart.n_dimension
 
-        for d, dim_type in enumerate(self.pick_cart.dimensions):
+        for d, dim_type in enumerate(self.pick_cart.dimensions_type):
             if dim_type == DimensionType.ITEMS:
                 # Count items
                 consumption[d] = sum(pos.amount for pos in order.pick_positions)
@@ -145,7 +145,7 @@ class CapacityChecker:
         """Map pick cart dimension index to article dimension index."""
         count = 0
         for i in range(pick_cart_dim_index):
-            if self.pick_cart.dimensions[i] not in [DimensionType.ITEMS, DimensionType.ORDERS,
+            if self.pick_cart.dimensions_type[i] not in [DimensionType.ITEMS, DimensionType.ORDERS,
                                                     DimensionType.ORDERLINES]:
                 count += 1
         return count
@@ -163,7 +163,7 @@ class CapacityChecker:
         """
         consumption = [0.0] * self.pick_cart.n_dimension
 
-        for d, dim_type in enumerate(self.pick_cart.dimensions):
+        for d, dim_type in enumerate(self.pick_cart.dimensions_type):
             if dim_type == DimensionType.ITEMS:
                 consumption[d] = quantity
             elif dim_type == DimensionType.ORDERLINES:

@@ -127,7 +127,7 @@ def _cart(route: Route, cart: PickCart | None, articles: dict[int, Article]) -> 
         return
     boxes = cart.n_boxes or 1
     needed = Counter()
-    for dimension, capacity in zip(cart.dimensions, cart.capacities):
+    for dimension, capacity in zip(cart.dimensions_type, cart.capacities):
         loads = {number: _load(order, dimension, articles)
                  for number, order in enumerate(route.batch.orders)}
         load = sum(loads.values())

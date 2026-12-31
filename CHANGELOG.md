@@ -62,6 +62,14 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
   `rear_cross_aisle`, `dist_bottom_to_pick_location` and `dist_top_to_pick_location` are `dist_front_to_pick_location` and
   `dist_rear_to_pick_location`, `LayoutData.graph_data` is `layout_parameters`, `order_number` and `order_numbers` are
   `order_id` and `order_ids`, and `ItemAssignmentSolution.resolved_orders` is `warehouse_orders`.
+  `PickCart.dimensions` is `dimensions_type`, as in the cards.
+- The algorithms are selected only with data cards, and every feature is a field of the domain model. The object
+  `LayoutParams` in a data card is now `LayoutParameters`. `dist_aisle_location` is replaced by
+  `dist_front_to_pick_location` and `dist_rear_to_pick_location`.
+- The problem classes have the names of the paper: `SPRP` and `SPRP-SS` are now `PRP`, and `OBSRP` is `OBRSP`. `OBRSP`
+  also contains `batching_routing`. `item_assignment_routing` is a new subproblem for `RatliffRosenthalNF`.
+- `CombinedBatchingRouting` raises an error if the cart is not measured in items only, or if it has several boxes that
+  orders cannot share.
 - Routers get the layout: `SShapeRouting(layout, gen_tour=True)`. `start_node` and `end_node` can be given if the
   tours start or end somewhere else. `RatliffRosenthalRoutingNF(layout, storage_locations)` and
   `CombinedBatchingRouting(layout, pick_cart)` also get the layout first.
@@ -106,6 +114,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - `closest_node_to_start` and `fixed_depot` of the routers, and `closest_node_to_start`, `closest_node_to_end`,
   `dist_start` and `dist_end` of `LayoutNetwork`.
 - `CombinedRoutingSolution`, `Route.service_time` and `AlgorithmSolution.provenance`.
+- `get_features`, `datacard_from_instance`, `validate_against_card` and `create_domain_from_data_card`, and
+  `order_selection` in the taxonomy.
 - `PickListRouting`, `ResolvedOrderPosition`, `Pallet`, `PalletSpec`, `Job.batch`, and `parent_order_id` of `Order` and
   `WarehouseOrder`.
 

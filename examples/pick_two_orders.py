@@ -56,7 +56,7 @@ def main() -> dict:
         for pick in order.pick_positions:
             print(f"order {order.order_id}: {pick.amount} {pick.article_name} at {pick.pick_node}")
     # [picker]
-    cart = PickCart(dimensions=[DimensionType.ITEMS], capacities=[6],
+    cart = PickCart(dimensions_type=[DimensionType.ITEMS], capacities=[6],
                     n_boxes=2, box_can_mix_orders=False)
     picker = Resource(resource_id=0, speed=1, time_per_pick=5, tour_setup_time=10, pick_cart=cart)
     resources = Resources(ResourceType.HUMAN, [picker])
@@ -81,7 +81,7 @@ def main() -> dict:
               f"on time: {entry.is_on_time}")
     # [check]
     domain = BaseWarehouseDomain(
-        problem_class="OBSRP", objective="Distance", layout=layout, articles=articles,
+        problem_class="OBRSP", objective="Distance", layout=layout, articles=articles,
         orders=OrdersDomain(OrderType.GENERAL_DEMAND, orders), resources=resources, storage=storage)
     check_solution(domain, solution.routes, schedule)
     # [error]

@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Hashable, Iterable
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Optional
 
 from ware_ops_algos.domain_models import BaseDomainObject
 
@@ -131,16 +131,3 @@ class StorageLocations(BaseDomainObject):
                 taken = min(remaining, entry.amount)
                 entry.amount -= taken
                 remaining -= taken
-
-    def get_features(self) -> dict[str, Any]:
-        features = {}
-
-        # Aggregate features
-        features["n_locations"] = len(self.stock)
-        features["n_unique_articles"] = len(self._stock_of)
-
-        features["amount"] = any(entry.amount is not None for entry in self.stock)
-        features["x"] = [entry.location.node[0] for entry in self.stock]  # Keep for compatibility
-        features["y"] = [entry.location.node[1] for entry in self.stock]
-        features["article_id"] = [entry.article_id for entry in self.stock]
-        return features

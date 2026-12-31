@@ -1,5 +1,6 @@
 """The algorithm card of a router and its code agree on the layouts that it can be used for."""
 
+from dataclasses import fields
 from itertools import pairwise
 
 import networkx as nx
@@ -17,7 +18,7 @@ from ware_ops_algos.domain_models import (
 )
 
 CARDS = {card.implementation["class_name"]: card for card in load_packaged_algo_cards()
-         if card.problem_type in ("routing", "batching_routing")}
+         if card.problem_type.endswith("routing")}
 PARALLEL = {"SShapeRouting", "ReturnRouting", "MidpointRouting", "LargestGapRouting"}
 ANY = {"NearestNeighborRouting", "ExactTSPRoutingDistance", "CombinedBatchingRouting"}
 RATLIFF_ROSENTHAL = {"RatliffRosenthalRouting", "RatliffRosenthalRoutingNF"}
@@ -50,9 +51,9 @@ LAYOUTS = {
 
 
 def _accepts(card, layout):
-    features = layout.get_features()
-    if "dist_front_to_pick_location" in features:  # the cards still have the previous name
-        features["dist_aisle_location"] = features["dist_front_to_pick_location"]
+    parts = (layout.layout_network, layout.layout_parameters)
+    features = {field.name: getattr(part, field.name) for part in parts if part for field in fields(part)
+                if getattr(part, field.name) is not None}
     return DomainAlgoMapper({})._check_domain_requirements(
         "layout", {"type": layout.get_type_value(), "features": features}, card.requirements["layout"])
 

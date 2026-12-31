@@ -1,0 +1,74 @@
+# The features of examples/getting_started.ipynb. A feature has the name of the field in the domain model.
+name: hessler_irnich_figure_1
+problem_class: PRP
+objective: distance
+
+layout:
+  type: conventional
+  objects:
+    - name: LayoutParameters
+      features:
+        - name: n_aisles
+          value: 3
+        - name: n_pick_locations
+          value: 10
+        - name: n_blocks
+          value: 1
+        - name: lanes_per_aisle
+          value: 1
+        - name: dist_aisle
+        - name: dist_pick_locations
+        - name: dist_front_to_pick_location
+        - name: dist_rear_to_pick_location
+    - name: LayoutNetwork
+      features:
+        - name: graph
+        - name: start_node
+        - name: end_node
+        - name: distance_matrix
+        - name: predecessor_matrix
+
+articles:
+  type: standard
+  objects:
+    - name: Article
+      features:
+        - name: article_id
+
+orders:
+  type: unit_demand
+  objects:
+    - name: Order
+      features:
+        - name: order_id
+      objects:
+        - name: OrderPosition
+          features:
+            - name: article_id
+            - name: amount
+
+resources:
+  type: human
+  objects:
+    - name: Resource
+      features:
+        - name: speed
+      objects:
+        - name: PickCart
+          features:
+            - name: capacities
+            - name: dimensions_type
+              value: [items]
+            - name: n_boxes
+              value: 1
+
+storage:
+  type: dedicated
+  objects:
+    - name: Stock
+      features:
+        - name: article_id
+        - name: amount
+
+warehouse_info:
+  type: offline

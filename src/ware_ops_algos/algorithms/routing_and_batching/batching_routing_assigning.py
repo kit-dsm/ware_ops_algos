@@ -9,7 +9,7 @@ from ware_ops_algos.algorithms.algorithm_interfaces import (
     BatchObject, NodeType, Route, RouteNode, RoutingSolution, WarehouseOrder,
 )
 # from ware_ops_algos.algorithms.batching.batching_utils import build_pick_lists
-from ware_ops_algos.domain_models import LayoutData, PickCart
+from ware_ops_algos.domain_models import DimensionType, LayoutData, PickCart
 
 from ware_ops_algos.algorithms.routing.routing import Routing, check_solved
 
@@ -114,13 +114,20 @@ class RoutingBatchingAssigning(Routing, ABC):
 class CombinedBatchingRouting(RoutingBatchingAssigning):
     """
     Exact MIP for the joint Order-Batching and Picker-Routing Problem (OBRP)
-    with homogeneous pickers.
+    with homogeneous pickers. The capacity of the cart is measured in items only. If it has several boxes,
+    the orders have to be able to share them.
     """
 
     algo_name = "CombinedBatchingRouting"
 
     def __init__(self, layout: LayoutData, pick_cart: PickCart, time_limit: int | None = None, **kwargs):
         super().__init__(layout, pick_cart, time_limit, **kwargs)
+        if pick_cart.dimensions_type != [DimensionType.ITEMS]:
+            measured = [DimensionType(dimension).value for dimension in pick_cart.dimensions_type]
+            raise ValueError(f"{type(self).__name__} needs a cart that is measured in items only, not in {measured}")
+        if pick_cart.n_boxes > 1 and not pick_cart.box_can_mix_orders:
+            raise ValueError(f"{type(self).__name__} needs a cart with one box or with boxes that orders can share, "
+                             f"but the cart has {pick_cart.n_boxes} boxes for one order each")
 
         # New variables (set in _set_decision_variables)
         self.a = None   # batch-active indicator

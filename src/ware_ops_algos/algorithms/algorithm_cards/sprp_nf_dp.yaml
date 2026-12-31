@@ -1,5 +1,5 @@
 algo_name: RatliffRosenthalNF
-problem_type: routing
+problem_type: item_assignment_routing
 description: >
   Selects the storage locations and determines a shortest tour in one step for scattered storage
   in a warehouse with one block. The state space of the dynamic program is formulated as a network
@@ -16,7 +16,8 @@ requirements:
       - n_pick_locations
       - dist_aisle
       - dist_pick_locations
-      - dist_aisle_location
+      - dist_front_to_pick_location
+      - dist_rear_to_pick_location
     constraints:
       n_blocks:
         equals: 1

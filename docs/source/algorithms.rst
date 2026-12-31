@@ -30,3 +30,9 @@ Algorithm cards are stored under
 ``src/ware_ops_algos/algorithms/algorithm_cards``. They declare the subproblem,
 objective, domain requirements, and parameters used to generate executable
 algorithm configurations.
+
+A data card describes the instances in the same way, for example
+``examples/data_card.yaml``. A feature is a field of the domain model, such as
+``n_blocks`` of ``LayoutParameters``, and has the same name in both cards.
+``DomainAlgoMapper`` selects the algorithms whose requirements the data card
+meets. A feature that is used in a constraint needs its value in the data card.

@@ -15,7 +15,8 @@ requirements:
       - n_pick_locations
       - dist_aisle
       - dist_pick_locations
-      - dist_aisle_location
+      - dist_front_to_pick_location
+      - dist_rear_to_pick_location
     constraints:
       n_blocks:
         equals: 1
