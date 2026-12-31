@@ -187,7 +187,7 @@ def test_a_router_needs_a_batch(router):
     warehouse = Warehouse(4, 4)
     aisles = warehouse.aisles if router is RatliffRosenthalRouting else {}
     with pytest.raises(TypeError, match=f"{router.__name__}.solve needs a BatchObject, not list"):
-        router(**warehouse.arguments, **aisles).solve(batch_at(BATCHES[0]).pick_positions)
+        router(**warehouse.arguments, **aisles, **FULL).solve(batch_at(BATCHES[0]).pick_positions)
 
 
 def test_methods_that_need_no_batches_name_the_right_method():
