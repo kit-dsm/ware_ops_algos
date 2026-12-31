@@ -96,10 +96,18 @@ def test_the_taxonomy_contains_every_problem_type_of_the_cards():
     assert subproblems == {card.problem_type for card in load_packaged_algo_cards()}
 
 
+def test_only_edd_needs_due_dates():
+    needed = {card.algo_name: card.requirements for card in load_packaged_algo_cards()
+              if card.problem_type == "scheduling"}
+    assert {name for name, one in needed.items() if "due_date" in one["orders"]["features"]} == {"EDDScheduler"}
+    assert all("tour_setup_time" in one["resources"]["features"] for one in needed.values())
+
+
 @pytest.mark.parametrize("problem_class", TAXONOMY)
-def test_scattered_storage_allows_the_combined_item_assignment_and_routing(problem_class):
+def test_the_combined_subproblems_belong_to_their_problem_classes(problem_class):
+    """Item assignment with routing creates one tour per order, so it is not used if orders are batched."""
     card = load_and_flatten_data_card(CARD)
     card.problem_class, card.storage["type"] = problem_class, "scattered"
     names = {one.algo_name for one in DomainAlgoMapper(TAXONOMY).filter(load_packaged_algo_cards(), card)}
-    assert "RatliffRosenthalNF" in names
+    assert ("RatliffRosenthalNF" in names) == (problem_class == "PRP")
     assert ("CombinedBatchingRoutingAssigning" in names) == (problem_class != "PRP")

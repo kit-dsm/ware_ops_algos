@@ -58,18 +58,3 @@ def load_and_flatten_data_card(card_path: str | Path) -> DataCard:
         storage=section(raw.get("storage", {})),
         warehouse_info=section(raw.get("warehouse_info", {})),
     )
-
-
-def save_card_yaml(card: DataCard, path: str | Path) -> None:
-    with open(path, "w", encoding="utf-8") as f:
-        yaml.safe_dump(card.__dict__, f, sort_keys=False)
-
-def load_card_yaml(path: str | Path) -> dict:
-    with open(path, "r", encoding="utf-8") as f:
-        dc = yaml.safe_load(f)
-    return dc
-
-def build_domain_from_card_path(card_path: str | Path) -> DataCard:
-    with open(card_path, "r", encoding="utf-8") as f:
-        card = yaml.safe_load(f)
-    return card

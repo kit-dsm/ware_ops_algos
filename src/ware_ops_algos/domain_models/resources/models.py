@@ -17,7 +17,7 @@ class DimensionType(str, Enum):
     ITEMS = "items"
     VOLUME = "volume"
     ORDERS = "orders"
-    ORDERLINES = "orderline"
+    ORDERLINES = "orderlines"
 
 
 @dataclass

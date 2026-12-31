@@ -5,6 +5,7 @@ import networkx as nx
 import pandas as pd
 import pytest
 from example_warehouse import START, Warehouse
+from layouts import two_blocks
 
 from ware_ops_algos.algorithms import (
     GreedyItemAssignment, MinMaxItemAssignment, MinMinItemAssignment, NearestNeighborItemAssignment,
@@ -125,3 +126,20 @@ def test_greedy_uses_the_current_stock():
     first, second = _solver(GreedyItemAssignment, (5, 4)).solve([_order(1, 2), _order(2, 1)]).warehouse_orders
     assert [(pick.pick_node, pick.amount) for pick in first.pick_positions] == [((1, 1), 2)]
     assert [(pick.pick_node, pick.amount) for pick in second.pick_positions] == [((1, 2), 1)]
+
+
+@pytest.mark.parametrize(("assignment", "node"), [
+    (SinglePosItemAssignment, (2, 2)), (MinMaxItemAssignment, (2, 2)), (MinMinItemAssignment, (2, 1))])
+def test_the_ways_through_the_cross_aisle_in_the_middle_count(assignment, node):
+    """Article 1 is only at (1, 2). From there it is 5 to (2, 2) through the middle and 7 to (2, 1).
+    From the start it is 4 to (2, 2) and 2 to (2, 1)."""
+    layout = two_blocks()
+    network, distance = layout.layout_network, layout.layout_network.distance_matrix.at
+    assert [distance[a, b] for a in ((1, 2), network.start_node) for b in ((2, 2), (2, 1))] == [5, 7, 4, 2]
+    storage = StorageLocations(StorageType.SCATTERED, [
+        Stock(Location(place), article_id, 1) for place, article_id in (((1, 2), 1), ((2, 2), 2), ((2, 1), 2))])
+    options = (dict(routing_class=NearestNeighborRouting, layout=layout) if assignment is SinglePosItemAssignment
+               else dict(distance_matrix=network.distance_matrix, start_node=network.start_node))
+    order = Order(order_id=1, order_positions=[OrderPosition(1, 1, 1), OrderPosition(1, 2, 1)])
+    picks = assignment(storage, **options).solve([order]).warehouse_orders[0].pick_positions
+    assert {pick.article_id: pick.pick_node for pick in picks} == {1: (1, 2), 2: node}
