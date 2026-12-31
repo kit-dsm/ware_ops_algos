@@ -75,3 +75,16 @@ def test_all_pickers_have_the_same_cart():
     assert Resources(ResourceType.HUMAN, pickers).pick_cart == small
     with pytest.raises(ValueError, match="the pickers have different carts"):
         Resources(ResourceType.HUMAN, [Resource(0, pick_cart=small), Resource(1, pick_cart=large)]).pick_cart
+
+
+def test_every_dimension_of_a_cart_has_a_capacity():
+    dimensions = [DimensionType.ITEMS, DimensionType.WEIGHT]
+    assert PickCart(dimensions, [5, 10]).n_dimension == 2
+    for capacities in ([5], [5, 10, 15]):
+        with pytest.raises(ValueError, match=f"the cart has 2 dimensions, but {len(capacities)} capacities"):
+            PickCart(dimensions, capacities)
+
+
+def test_two_resources_with_the_same_identifier_are_an_error():
+    with pytest.raises(ValueError, match="two resources have the resource_id 1"):
+        Resources(ResourceType.HUMAN, [Resource(1), Resource(2), Resource(1)])

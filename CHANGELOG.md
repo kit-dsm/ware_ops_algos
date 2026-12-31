@@ -20,7 +20,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new min
 - The capacity is only in `PickCart`. `n_dimension` is calculated: `PickCart(n_dimension=1, capacities=[6],
   dimensions=[DimensionType.ITEMS])` becomes `PickCart([DimensionType.ITEMS], [6])`. By default, there is one
   box, and it can contain several orders.
-- `Resources.pick_cart` returns the cart that all pickers have. Different carts are an error.
+- `Resources.pick_cart` returns the cart that all pickers have. Different carts are an error, and so are two
+  pickers with the same `resource_id` and a cart with a different number of dimensions and capacities.
 - `ExactCombinedBatchingRouting` gets the `pick_cart`. The other routers do not need the `picker` any more.
 - `build_jobs(routes)` does not need the pickers any more. `ScheduledJob.processing_time` replaces
   `Job.processing_time`.
